@@ -3,6 +3,8 @@ import { FunnelIcon as Filter, EyeIcon as Eye, PlusIcon as Plus, PrinterIcon as 
 import toast from 'react-hot-toast'
 import { useReactToPrint } from 'react-to-print'
 import PageHeader from '../../components/PageHeader'
+import PeriodFilter from '../../components/PeriodFilter'
+import { inPeriod, type Period } from '../../lib/periodFilter'
 import TableScroller from '../../components/TableScroller'
 import { filterRows } from '../../lib/searchRows'
 import Modal from '../../components/Modal'
@@ -58,6 +60,12 @@ export default function CustomerDueReceived() {
   const [viewItem, setViewItem] = useState<any>(null)
   const [editItem, setEditItem] = useState<any>(null)
   const [listSearch, setListSearch] = useState('')
+  // Defaults to All Time, which is what this list has always shown. Starting on
+  // This Month would hide every older receipt the moment the page loads, which
+  // nobody asked for and would read as data gone missing.
+  const [period, setPeriod] = useState<Period>('all')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [customerSearch, setCustomerSearch] = useState('')
   const [showCustomerOptions, setShowCustomerOptions] = useState(false)
   const [showReceiverOptions, setShowReceiverOptions] = useState(false)
@@ -587,8 +595,18 @@ export default function CustomerDueReceived() {
   // phone, who took the money, the amount - because they never know which
   // column it is in. Filtered before the progressive window, so it narrows the
   // whole list rather than only the rows already drawn.
+  // Narrowed before the search rather than after, so typing a name searches
+  // within the chosen period instead of across everything and then hiding most
+  // of what it found. Both run before the progressive window for the same
+  // reason the search already did - otherwise they would only narrow the rows
+  // the browser happens to have drawn.
+  const periodPayments = useMemo(
+    () => groupedPayments.filter((row: any) => inPeriod(String(row.date || ''), period, dateFrom, dateTo)),
+    [groupedPayments, period, dateFrom, dateTo],
+  )
+
   const searchedPayments = useMemo(
-    () => filterRows(groupedPayments, [
+    () => filterRows(periodPayments, [
       (row: any) => row.customer_name,
       (row: any) => row.customer_phone,
       (row: any) => row.payment_receiver,
@@ -599,7 +617,7 @@ export default function CustomerDueReceived() {
       (row: any) => Number(row.total_received || 0).toLocaleString('en-US'),
       (row: any) => row.date,
     ], listSearch),
-    [groupedPayments, listSearch],
+    [periodPayments, listSearch],
   )
   const shown = useProgressiveRows(searchedPayments, { initial: 40, step: 40 })
   const selectedCustomer = customers.find(customer => customer.id === form.customer_id)
@@ -655,25 +673,38 @@ export default function CustomerDueReceived() {
           wrapClassName="flex min-h-0 flex-1 flex-col"
           className="min-h-0 flex-1 overflow-auto"
           toolbar={
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-              <input
-                className="input h-9 py-0 pl-9 pr-8 text-sm"
-                value={listSearch}
-                onChange={event => setListSearch(event.target.value)}
-                placeholder={t('dueReceived_searchPlaceholder', 'Search name, phone or amount')}
-                aria-label={t('common_search', 'Search')}
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              {/* One dropdown, defaulting to All Time; the from/to pair only
+                  appears under Custom Range - the same control the Expense,
+                  Transfer and Damage lists already use. */}
+              <PeriodFilter
+                period={period} setPeriod={setPeriod}
+                from={dateFrom} setFrom={setDateFrom}
+                to={dateTo} setTo={setDateTo}
               />
-              {listSearch && (
-                <button
-                  type="button"
-                  onClick={() => setListSearch('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 transition hover:bg-neutral-100 hover:text-slate-600"
-                >
-                  <X size={13} />
-                </button>
-              )}
+              {/* h-10 to match the period select beside it. It was h-9 while it
+                  stood alone, and a four-pixel difference between two adjacent
+                  controls is the kind of thing that looks like a mistake. */}
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+                <input
+                  className="input h-10 py-0 pl-9 pr-8 text-sm"
+                  value={listSearch}
+                  onChange={event => setListSearch(event.target.value)}
+                  placeholder={t('dueReceived_searchPlaceholder', 'Search name, phone or amount')}
+                  aria-label={t('common_search', 'Search')}
+                />
+                {listSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setListSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 transition hover:bg-neutral-100 hover:text-slate-600"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
             </div>
           }
         >
@@ -742,9 +773,15 @@ export default function CustomerDueReceived() {
                 <tr>
                   <td colSpan={10} className="text-center py-10 text-slate-400">
                     <FileText size={40} className="mx-auto mb-3 opacity-30" />
+                    {/* Which of the two filters emptied it. "No due received
+                        entries" under an active period filter reads as "this
+                        business has never taken a payment", which is a lie the
+                        reader has no way to see through. */}
                     {listSearch.trim()
                       ? <>Nothing matches &ldquo;{listSearch.trim()}&rdquo;</>
-                      : 'No due received entries'}
+                      : period !== 'all'
+                        ? 'Nothing received in this period'
+                        : 'No due received entries'}
                   </td>
                 </tr>
               )}
