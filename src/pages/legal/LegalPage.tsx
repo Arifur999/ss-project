@@ -1,5 +1,5 @@
-import React from 'react'
-import { Link } from 'react-router-dom'
+import React, { useEffect } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useLang } from '../../context/LanguageContext'
 
 export type LegalSection = { heading: string; body: (string | string[])[] }
@@ -22,6 +22,12 @@ export default function LegalPage({
   sections: LegalSection[]
 }) {
   const { lang, setLang } = useLang()
+  // ?lang=en opens it in English, for a store reviewer given the link.
+  const [searchParams] = useSearchParams()
+  const asked = searchParams.get('lang')
+  useEffect(() => {
+    if (asked === 'en' || asked === 'bn') setLang(asked)
+  }, [asked, setLang])
   return (
     // The app shell locks html/body/#root at the viewport, so the page scrolls itself.
     <div className="h-full overflow-y-auto bg-white text-slate-800">
