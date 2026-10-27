@@ -253,6 +253,16 @@ export default function PurchaseLedger() {
     [suppliers, supplierFilter]
   )
 
+  /**
+   * The day part of a stored date, compared as a string.
+   *
+   * Not new Date(...): a date-only value parses as UTC midnight, so anywhere
+   * west of UTC "2026-10-21" sorts as the 20th. The stored format is already
+   * sortable left to right, which is the whole reason the column is written
+   * that way.
+   */
+  const dayOf = (value: unknown) => String(value || '').slice(0, 10)
+
   const filteredInvoices = useMemo(() => {
     const q = search.trim().toLowerCase()
     const chosenName = chosenSupplier ? (chosenSupplier.company_name || chosenSupplier.name) : ''
@@ -270,7 +280,44 @@ export default function PurchaseLedger() {
       return invoice.si_no.toLowerCase().includes(q) ||
         invoice.supplier_name.toLowerCase().includes(q)
     })
+      /**
+       * Newest invoice first, so the list reads as a ledger: oldest at the
+       * bottom, stepping forward in time as the eye travels up.
+       *
+       * Sorted HERE rather than left to the server's order, because the two
+       * are different dates. The query asks for purchases ordered by `date`,
+       * which is the day the order was placed; the column on screen is
+       * Invoice Date, which latestReceiveDate derives from when the goods
+       * actually arrived. A bill ordered in September and received in October
+       * sat among the September rows, so the dates ran 21, 13, 10, 21, 06 and
+       * looked like no order at all.
+       *
+       * Two invoices received the same day fall back to the order date, then
+       * to the invoice number - not for meaning, but so the sort is total and
+       * the rows do not shuffle between renders.
+       */
+      .sort((left, right) => {
+        const byInvoiceDate = dayOf(right.invoice_date).localeCompare(dayOf(left.invoice_date))
+        if (byInvoiceDate !== 0) return byInvoiceDate
+        const byOrderDate = dayOf(right.order_date).localeCompare(dayOf(left.order_date))
+        if (byOrderDate !== 0) return byOrderDate
+        return right.si_no.localeCompare(left.si_no)
+      })
   }, [invoices, search, period, dateFrom, dateTo, supplierFilter, chosenSupplier])
+
+  /**
+   * What the rows on screen add up to.
+   *
+   * Grand Total, which is the bold column and the figure the owner reads as
+   * "what these invoices came to". Summed over the FILTERED rows, so it always
+   * answers for the supplier and the period currently chosen rather than for
+   * the whole ledger - a total beside a filtered count that counted something
+   * else would be worse than no total.
+   */
+  const filteredTotal = useMemo(
+    () => filteredInvoices.reduce((sum, invoice) => sum + Number(invoice.grand_total || 0), 0),
+    [filteredInvoices],
+  )
 
   const editTotal = editItems.reduce((sum, item) => sum + Number(item.total_amount || 0), 0)
   const editDue = Math.max(0, editTotal - Number(editingInvoice?.paid_amount || 0))
@@ -591,8 +638,10 @@ export default function PurchaseLedger() {
           from={dateFrom} setFrom={setDateFrom}
           to={dateTo} setTo={setDateTo}
         />
-        <div className="card px-4 py-2 text-sm text-slate-600">
-          Invoices: <strong className="text-slate-800">{formatNum(filteredInvoices.length)}</strong>
+        <div className="card flex items-center gap-3 px-4 py-2 text-sm text-slate-600">
+          <span>Invoices: <strong className="text-slate-800">{formatNum(filteredInvoices.length)}</strong></span>
+          <span className="h-4 w-px bg-surface-border" />
+          <span>Total: <strong className="tabular-nums text-slate-900">{formatCurr(filteredTotal)}</strong></span>
         </div>
       </div>
 
