@@ -23,7 +23,8 @@ export default function LegalPage({
 }) {
   const { lang, setLang } = useLang()
   return (
-    <div className="min-h-screen bg-white text-slate-800">
+    // The app shell locks html/body/#root at the viewport, so the page scrolls itself.
+    <div className="h-full overflow-y-auto bg-white text-slate-800">
       <div className="mx-auto max-w-3xl px-5 py-10 sm:px-8">
         <div className="mb-8 flex items-center justify-between gap-4">
           <Link to="/" className="text-lg font-bold text-slate-900">Furnify</Link>
