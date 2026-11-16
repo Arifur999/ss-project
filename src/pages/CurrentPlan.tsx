@@ -101,7 +101,7 @@ export default function CurrentPlan() {
           title={bn ? 'ফ্রি ট্রায়াল' : 'Free Trial'}
           tagline={features('free_trial').tagline}
           price={bn ? 'ফ্রি' : 'Free'}
-          period={bn ? '/ ৭ দিন' : '/ 7 days'}
+          period={bn ? '/ ১৪ দিন' : '/ 14 days'}
           included={features('free_trial').included}
           missing={features('free_trial').missing}
           buttonLabel={planType === 'free_trial' && isActive ? activeLabel : (bn ? 'একবারই ব্যবহারযোগ্য' : 'One-time only')}

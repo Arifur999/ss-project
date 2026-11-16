@@ -68,8 +68,33 @@ describe('planFeatures', () => {
     // wallet has to keep.
     const en = PLAN_FEATURES.en
     expect(en.free_trial.included.some(line => line.includes('10 free SMS'))).toBe(true)
-    expect(en.monthly.included.some(line => line.includes('100 free SMS'))).toBe(true)
-    expect(en.yearly.included.some(line => line.includes('500 free SMS'))).toBe(true)
+    expect(en.monthly.included.some(line => line.includes('50 free SMS'))).toBe(true)
+    expect(en.yearly.included.some(line => line.includes('600 free SMS'))).toBe(true)
+  })
+
+  it('quotes the trial length the backend actually dates', () => {
+    // Must match TRIAL_DAYS in
+    // hatim_Backend/src/app/module/subscription/planSelection.ts, which is
+    // what writes trial_end. A card promising a fortnight over a window of a
+    // week is a complaint waiting to happen.
+    const en = PLAN_FEATURES.en
+    const bn = PLAN_FEATURES.bn
+    expect(en.free_trial.included.some(line => line.includes('14 days'))).toBe(true)
+    expect(en.free_trial.missing.some(line => line.includes('14 days'))).toBe(true)
+    expect(bn.free_trial.included.some(line => line.includes('১৪ দিন'))).toBe(true)
+  })
+
+  it('says nothing about seven days any more, in either language', () => {
+    // The old length, left in one line of one language, is exactly how a card
+    // ends up contradicting itself.
+    for (const lang of LANGS) {
+      for (const plan of ['free_trial', 'monthly', 'yearly'] as const) {
+        const lines = [...planFeatures(lang, plan).included, ...planFeatures(lang, plan).missing]
+        for (const line of lines) {
+          expect(line, `${lang}/${plan}`).not.toMatch(/7 days|৭ দিন/)
+        }
+      }
+    }
   })
 
   it('promises dedicated support on both paid plans and not on the trial', () => {

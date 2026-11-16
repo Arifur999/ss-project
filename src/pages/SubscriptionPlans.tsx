@@ -28,8 +28,8 @@ function discountLabelText(percent: number, lang: Lang) {
 const planCopy = {
   en: {
     title: 'Choose Your Workspace Plan',
-    subtitle: 'Get started with a 7-day risk-free trial. Upgrade or cancel anytime.',
-    freeTitle: '7-Day Free Trial',
+    subtitle: 'Get started with a 14-day risk-free trial. Upgrade or cancel anytime.',
+    freeTitle: '14-Day Free Trial',
     freeButton: 'Start Free Trial',
     yearlyTitle: 'Yearly Subscription',
     yearlyBadge: 'BEST VALUE',
@@ -67,7 +67,7 @@ const planCopy = {
     freeUsedButton: 'Trial Already Used',
     freeUsedNote: "You've already used your free trial. Please ask your super admin to grant a trial extension.",
     // --- Free-trial info popup ---
-    trialPopupTitle: 'Start your 7-day free trial',
+    trialPopupTitle: 'Start your 14-day free trial',
     trialPopupSubtitle: 'Confirm your details and your trial will begin right away.',
     trialName: 'Full Name',
     trialEmail: 'Email',
@@ -75,13 +75,13 @@ const planCopy = {
     trialAddress: 'Address',
     trialSubmit: 'Start Free Trial',
     trialCancel: 'Cancel',
-    trialStarted: 'Your 7-day free trial has started!',
+    trialStarted: 'Your 14-day free trial has started!',
     trialPopupRequired: 'Please fill in name, phone and address',
   },
   bn: {
     title: 'আপনার ওয়ার্কস্পেস প্ল্যান নির্বাচন করুন',
-    subtitle: '৭ দিনের ঝুঁকিমুক্ত ট্রায়াল দিয়ে শুরু করুন। যেকোনো সময় আপগ্রেড বা বাতিল করুন।',
-    freeTitle: '৭ দিনের ফ্রি ট্রায়াল',
+    subtitle: '১৪ দিনের ঝুঁকিমুক্ত ট্রায়াল দিয়ে শুরু করুন। যেকোনো সময় আপগ্রেড বা বাতিল করুন।',
+    freeTitle: '১৪ দিনের ফ্রি ট্রায়াল',
     freeButton: 'ফ্রি ট্রায়াল শুরু করুন',
     yearlyTitle: 'বার্ষিক সাবস্ক্রিপশন',
     yearlyBadge: 'সেরা অফার',
@@ -115,7 +115,7 @@ const planCopy = {
     noPlanAction: 'প্ল্যানগুলো দেখুন',
     freeUsedButton: 'ট্রায়াল ব্যবহৃত হয়ে গেছে',
     freeUsedNote: 'আপনি ইতিমধ্যে আপনার ফ্রি ট্রায়াল ব্যবহার করে ফেলেছেন। ট্রায়াল বাড়ানোর জন্য আপনার সুপার অ্যাডমিনের সাথে যোগাযোগ করুন।',
-    trialPopupTitle: '৭ দিনের ফ্রি ট্রায়াল শুরু করুন',
+    trialPopupTitle: '১৪ দিনের ফ্রি ট্রায়াল শুরু করুন',
     trialPopupSubtitle: 'আপনার তথ্য নিশ্চিত করুন, সাথে সাথেই ট্রায়াল শুরু হয়ে যাবে।',
     trialName: 'পূর্ণ নাম',
     trialEmail: 'ইমেইল',
@@ -123,7 +123,7 @@ const planCopy = {
     trialAddress: 'ঠিকানা',
     trialSubmit: 'ফ্রি ট্রায়াল শুরু করুন',
     trialCancel: 'বাতিল',
-    trialStarted: 'আপনার ৭ দিনের ফ্রি ট্রায়াল শুরু হয়েছে!',
+    trialStarted: 'আপনার ১৪ দিনের ফ্রি ট্রায়াল শুরু হয়েছে!',
     trialPopupRequired: 'নাম, ফোন ও ঠিকানা পূরণ করুন',
   },
 } satisfies Record<Lang, Record<string, string>>
@@ -140,7 +140,7 @@ export default function SubscriptionPlans() {
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null)
   // Free-trial lead-capture popup: opened from the trial card, collects the
   // owner's contact info (for the super admin's follow-up) before starting
-  // the 7-day trial.
+  // the free trial.
   const [showTrialPopup, setShowTrialPopup] = useState(false)
   const [trialForm, setTrialForm] = useState({ full_name: '', phone: '', address: '' })
   const [startingTrial, setStartingTrial] = useState(false)
@@ -185,7 +185,7 @@ export default function SubscriptionPlans() {
       id: 'free_trial' as const,
       title: copy('freeTitle'),
       price: lang === 'bn' ? 'ফ্রি' : 'Free',
-      period: lang === 'bn' ? '/ ৭ দিন' : '/ 7 days',
+      period: lang === 'bn' ? '/ ১৪ দিন' : '/ 14 days',
       originalPrice: undefined as string | undefined,
       discountLabel: undefined as string | undefined,
       features: planFeatures(lang, 'free_trial'),
@@ -294,7 +294,7 @@ export default function SubscriptionPlans() {
     navigate('/subscription-checkout', { replace: true, state: { planId } })
   }
 
-  // Popup submit: save the contact info + start the 7-day trial, then enter
+  // Popup submit: save the contact info + start the free trial, then enter
   // the workspace.
   async function startTrial(e: React.FormEvent) {
     e.preventDefault()

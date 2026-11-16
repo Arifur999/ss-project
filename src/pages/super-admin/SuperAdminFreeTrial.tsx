@@ -87,7 +87,7 @@ export default function SuperAdminFreeTrial() {
 
   return (
     <div className="p-6">
-      <PageHeader title="Free Trial" subtitle="Owners who started the 7-day free trial" />
+      <PageHeader title="Free Trial" subtitle="Owners who started the free trial" />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
