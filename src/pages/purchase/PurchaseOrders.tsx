@@ -572,7 +572,12 @@ export default function PlaceOrder() {
     if (!form.supplier_id) return toast.error(t('common_fillAllFields'))
     if (items.length === 0) return toast.error(t('purchase_addAtLeastOneProduct'))
 
-    const hasAllFields = items.every(i => i.product_code && i.product_name && i.qty > 0 && i.dp_price > 0)
+    // dp_price is NOT required to be above zero. Some products are brought in
+    // only to stand on the floor and be looked at - a showcase piece has no
+    // purchase price, and demanding one meant they could not be entered at
+    // all. A zero here is the owner saying this one cost nothing, and the
+    // server has always accepted it.
+    const hasAllFields = items.every(i => i.product_code && i.product_name && i.qty > 0)
     if (!hasAllFields) return toast.error(t('purchase_fillAllProductFields'))
 
     // Saving as "Received" moves stock, so it is confirmed first. Previously it
