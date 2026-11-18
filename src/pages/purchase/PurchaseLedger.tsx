@@ -21,8 +21,10 @@ type LedgerInvoice = {
   si_no: string
   supplier_id: string
   supplier_name: string
-  order_date: string
+  /** The date the owner put on the invoice, on the purchase order form. */
   invoice_date: string
+  /** When the goods last arrived. Printed on the voucher, nothing else. */
+  received_date: string
   total_bill: number
   invoice_dp: number
   quantity: number
@@ -54,6 +56,16 @@ type EditablePurchaseItem = {
   received_qty: number
 }
 
+/**
+ * When the last of this order arrived.
+ *
+ * It used to be what the ledger called "Invoice Date", and that was wrong in a
+ * way that moved: receiving another carton against a September order in
+ * November pushed the whole invoice's date to November, so the same invoice
+ * wore a different date each time the eye returned to it. An invoice is dated
+ * once, by whoever wrote it. This is the delivery, and the voucher is the only
+ * place it belongs.
+ */
 function latestReceiveDate(purchase: any) {
   const dates = (purchase.purchase_items || [])
     .flatMap((item: any) => item.purchase_receives || [])
@@ -215,8 +227,8 @@ export default function PurchaseLedger() {
           si_no: purchase.si_no || '-',
           supplier_id: purchase.supplier_id || '',
           supplier_name: purchase.supplier_name || '-',
-          order_date: purchase.date,
-          invoice_date: latestReceiveDate(purchase),
+          invoice_date: purchase.date,
+          received_date: latestReceiveDate(purchase),
           total_bill: totalBill,
           invoice_dp: metrics.invoiceDp,
           quantity: metrics.quantity,
@@ -273,9 +285,10 @@ export default function PurchaseLedger() {
           : Boolean(chosenName) && invoice.supplier_name === chosenName
         if (!mine) return false
       }
-      // Filtered on the invoice date, which is the column the table shows and
-      // the one somebody asking "what came in this month" means.
-      if (!inPeriod(String(invoice.invoice_date || invoice.order_date || ''), period, dateFrom, dateTo)) return false
+      // The owner's own invoice date - the column the table shows. "This
+      // month" therefore means invoices dated this month, not goods that
+      // happened to arrive this month.
+      if (!inPeriod(String(invoice.invoice_date || ''), period, dateFrom, dateTo)) return false
       if (!q) return true
       return invoice.si_no.toLowerCase().includes(q) ||
         invoice.supplier_name.toLowerCase().includes(q)
@@ -284,23 +297,17 @@ export default function PurchaseLedger() {
        * Newest invoice first, so the list reads as a ledger: oldest at the
        * bottom, stepping forward in time as the eye travels up.
        *
-       * Sorted HERE rather than left to the server's order, because the two
-       * are different dates. The query asks for purchases ordered by `date`,
-       * which is the day the order was placed; the column on screen is
-       * Invoice Date, which latestReceiveDate derives from when the goods
-       * actually arrived. A bill ordered in September and received in October
-       * sat among the September rows, so the dates ran 21, 13, 10, 21, 06 and
-       * looked like no order at all.
+       * Sorted here rather than left to the server's order because the server
+       * sorts by created_at and the column on screen is the owner's own invoice
+       * date, which they can backdate freely.
        *
-       * Two invoices received the same day fall back to the order date, then
-       * to the invoice number - not for meaning, but so the sort is total and
-       * the rows do not shuffle between renders.
+       * Two invoices on the same date fall back to the invoice number - not for
+       * meaning, but so the sort is total and the rows do not shuffle between
+       * renders.
        */
       .sort((left, right) => {
         const byInvoiceDate = dayOf(right.invoice_date).localeCompare(dayOf(left.invoice_date))
         if (byInvoiceDate !== 0) return byInvoiceDate
-        const byOrderDate = dayOf(right.order_date).localeCompare(dayOf(left.order_date))
-        if (byOrderDate !== 0) return byOrderDate
         return right.si_no.localeCompare(left.si_no)
       })
   }, [invoices, search, period, dateFrom, dateTo, supplierFilter, chosenSupplier])
@@ -327,7 +334,7 @@ export default function PurchaseLedger() {
     setEditForm({
       si_no: invoice.si_no,
       supplier_name: invoice.supplier_name,
-      date: invoice.order_date,
+      date: invoice.invoice_date,
     })
     setEditItems(invoice.items.map((item: any) => ({
       product_id: item.product_id || '',
@@ -762,8 +769,12 @@ export default function PurchaseLedger() {
                     <p className="break-words"><span className="font-bold">Invoice No:</span> <span className="font-mono">{selectedInvoice.si_no}</span></p>
                   </div>
                   <div className="shrink-0 space-y-2 text-right">
-                    <p className="whitespace-nowrap"><span className="font-bold">Order Date:</span> {formatDate(selectedInvoice.order_date)}</p>
                     <p className="whitespace-nowrap"><span className="font-bold">Invoice Date:</span> {formatDate(selectedInvoice.invoice_date)}</p>
+                    {/* The delivery, which is a different fact and the only
+                        place it is worth printing. */}
+                    {selectedInvoice.received_date && (
+                      <p className="whitespace-nowrap"><span className="font-bold">Received:</span> {formatDate(selectedInvoice.received_date)}</p>
+                    )}
                   </div>
                 </div>
 
