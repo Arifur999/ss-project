@@ -157,3 +157,69 @@ describe('yearOfDay / monthOfDay', () => {
     expect(monthOfDay(undefined)).toBe(0)
   })
 })
+
+describe('incentive from Other Income', () => {
+  const income = (over: Record<string, unknown> = {}) => ({
+    date: '2026-03-15', supplier_id: 'sup-a', income_type: 'supplier', amount: 2_000, ...over,
+  })
+
+  /**
+   * The reported bug. The Incentive column read Tk 0 for a whole year while
+   * lakhs had come in, because it only ever looked at purchase_items.sp_amount
+   * - and this business leaves that at zero and books the incentive as money
+   * received from the supplier afterwards.
+   */
+  it('counts money received from the supplier as incentive', () => {
+    const march = run({ purchases: [bill()], otherIncomes: [income()] }).months[2]
+    expect(march.incentive).toBe(3_000) // 1,000 from sp_amount + 2,000 received
+  })
+
+  it('takes it off what is still owed', () => {
+    // 10,000 ordered, 1,000 off the line, 2,000 sent back = 7,000 left to pay.
+    const march = run({ purchases: [bill()], otherIncomes: [income()] }).months[2]
+    expect(march.actualDeposit).toBe(7_000)
+    expect(march.orderValue - march.incentive).toBe(march.actualDeposit)
+  })
+
+  it('never shows a negative amount owed', () => {
+    // A refund larger than the month's buying is a real thing; owing minus
+    // taka is not.
+    const march = run({ purchases: [bill()], otherIncomes: [income({ amount: 99_000 })] }).months[2]
+    expect(march.actualDeposit).toBe(0)
+  })
+
+  it('ignores income that is not from a supplier', () => {
+    // The Loan module books profit received as Other Income too. That is the
+    // business lending money, not a supplier giving anything back.
+    const march = run({ purchases: [bill()], otherIncomes: [income({ income_type: 'other' })] }).months[2]
+    expect(march.incentive).toBe(1_000)
+  })
+
+  it('buckets it by the day it arrived, not by any bill', () => {
+    const report = run({
+      purchases: [bill({ date: '2026-03-03' })],
+      otherIncomes: [income({ date: '2026-07-09' })],
+    })
+    expect(report.months[2].incentive).toBe(1_000)
+    expect(report.months[6].incentive).toBe(2_000)
+  })
+
+  it('follows the supplier filter, and drops another supplier\u2019s money', () => {
+    const input = {
+      purchases: [bill({ supplier_id: 'sup-a' })],
+      otherIncomes: [income({ supplier_id: 'sup-a' }), income({ supplier_id: 'sup-b', amount: 50_000 })],
+    }
+    expect(run(input).total.incentive).toBe(53_000)
+    expect(run({ ...input, supplierId: 'sup-a' }).total.incentive).toBe(3_000)
+  })
+
+  it('drops another year, however the query was widened', () => {
+    const report = run({ purchases: [bill()], otherIncomes: [income({ date: '2025-03-15' })] })
+    expect(report.total.incentive).toBe(1_000)
+  })
+
+  it('costs nothing when the caller passes none', () => {
+    // The optional argument keeps older callers compiling and unchanged.
+    expect(run({ purchases: [bill()] }).months[2].incentive).toBe(1_000)
+  })
+})

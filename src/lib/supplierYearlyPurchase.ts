@@ -26,9 +26,18 @@ export interface SupplierPurchaseMonth {
   monthIndex: number
   /** What was ordered: the lines added up. */
   orderValue: number
-  /** What the supplier gives back - purchase_items.sp_amount. */
+/**
+   * What the supplier gave back, through either channel: the special discount
+   * written on an invoice line (purchase_items.sp_amount), and money actually
+   * received from them and booked as Other Income.
+   *
+   * The second one is where it really lives in this business. The sp_amount
+   * column sits at zero on every line, and the incentive arrives later as cash
+   * the supplier sends back - so a column reading only sp_amount showed Tk 0
+   * for a year in which lakhs had come in.
+   */
   incentive: number
-  /** What they are owed: order value less the incentive, per line. */
+  /** What they are owed: order value less everything they gave back. */
   actualDeposit: number
   /** What actually reached them this month, both channels. */
   depositPaid: number
@@ -52,6 +61,22 @@ interface PurchaseLike {
 interface PaymentLike {
   date?: unknown
   supplier_id?: unknown
+  amount?: unknown
+}
+
+/**
+ * A row from other_incomes.
+ *
+ * income_type matters: the Loan module books profit received as Other Income
+ * too, with income_type "other", and that is the business lending money - not a
+ * supplier giving anything back. Only "supplier" rows belong on this page.
+ * Damage refunds are "supplier" and do belong: a credit for broken goods is
+ * money back from that supplier like any other.
+ */
+interface OtherIncomeLike {
+  date?: unknown
+  supplier_id?: unknown
+  income_type?: unknown
   amount?: unknown
 }
 
@@ -103,6 +128,8 @@ export function supplierYearlyPurchase(input: {
   supplierId?: string
   purchases: PurchaseLike[]
   payments: PaymentLike[]
+  /** Money received from suppliers. Optional, so older callers still compile. */
+  otherIncomes?: OtherIncomeLike[]
 }): SupplierYearlyPurchase {
   const months = Array.from({ length: 12 }, (_, index) => emptyMonth(index + 1))
   const wanted = String(input.supplierId || '')
@@ -132,8 +159,31 @@ export function supplierYearlyPurchase(input: {
     row.depositPaid += paidOnPurchaseBills([purchase])
   }
 
-  // The second channel: money sent afterwards, keyed to the day it left rather
-  // than to the bill's own date. paidOnPurchaseBills documents that the two do
+  /**
+   * The incentive's second channel: money the supplier actually sent back,
+   * booked as Other Income and dated the day it arrived.
+   *
+   * Added to the month's incentive and taken off what is still owed, because a
+   * thousand taka returned is a thousand taka of that month's buying the
+   * business did not finally pay for - whether it came off the invoice as a
+   * discount or arrived afterwards as cash.
+   *
+   * Clamped at zero: a month with a large refund and small purchases would
+   * otherwise show a negative amount owed, which is not a thing.
+   */
+  for (const income of input.otherIncomes || []) {
+    if (String(income.income_type || '') !== 'supplier') continue
+    if (!mine(income.supplier_id)) continue
+    const month = inMonth(income.date)
+    if (!month) continue
+    const row = months[month - 1]
+    const amount = roundTaka(income.amount)
+    row.incentive += amount
+    row.actualDeposit = Math.max(0, row.actualDeposit - amount)
+  }
+
+  // The second channel of PAYMENT: money sent afterwards, keyed to the day it
+  // left rather than to the bill's own date. paidOnPurchaseBills documents that the two do
   // not overlap - creating a purchase writes paid_amount and no payment row -
   // so adding them is not double counting. A payment's purchase_id is a
   // reference to which bill it settles, never a copy of that bill's

@@ -38,6 +38,7 @@ export default function SupplierReport() {
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [purchases, setPurchases] = useState<any[]>([])
   const [payments, setPayments] = useState<any[]>([])
+  const [otherIncomes, setOtherIncomes] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   // The same eleven-year window the Yearly report offers, so the two Year
@@ -55,7 +56,7 @@ export default function SupplierReport() {
       setLoading(true)
       const start = `${year}-01-01`
       const end = `${year}-12-31`
-      const [purchaseRes, paymentRes, supplierRes] = await Promise.all([
+      const [purchaseRes, paymentRes, supplierRes, incomeRes] = await Promise.all([
         supabase
           .from('purchases')
           .select('date, supplier_id, paid_amount, total_amount, net_amount, purchase_items(*)')
@@ -65,14 +66,23 @@ export default function SupplierReport() {
           .select('date, supplier_id, amount')
           .gte('date', start).lte('date', end),
         supabase.from('suppliers').select('id, name, company_name').eq('is_active', true).order('company_name'),
+        // Where the incentive actually arrives in this business: money the
+        // supplier sends back, booked as Other Income. The sp_amount column
+        // on the invoice lines is zero on every one of them.
+        supabase
+          .from('other_incomes')
+          .select('date, supplier_id, income_type, amount')
+          .gte('date', start).lte('date', end),
       ])
       if (purchaseRes.error) throw purchaseRes.error
       if (paymentRes.error) throw paymentRes.error
       if (supplierRes.error) throw supplierRes.error
+      if (incomeRes.error) throw incomeRes.error
 
       setPurchases(purchaseRes.data || [])
       setPayments(paymentRes.data || [])
       setSuppliers(supplierRes.data || [])
+      setOtherIncomes(incomeRes.data || [])
     } catch (error: any) {
       toast.error(error?.message || 'Could not load the purchase report')
     } finally {
@@ -83,8 +93,8 @@ export default function SupplierReport() {
   // One derived object behind the chart, the rows and the total. Changing the
   // supplier recomputes it and fetches nothing.
   const report = useMemo(
-    () => supplierYearlyPurchase({ year, supplierId: supplierFilter, purchases, payments }),
-    [year, supplierFilter, purchases, payments]
+    () => supplierYearlyPurchase({ year, supplierId: supplierFilter, purchases, payments, otherIncomes }),
+    [year, supplierFilter, purchases, payments, otherIncomes]
   )
 
   const chartRows = useMemo(
