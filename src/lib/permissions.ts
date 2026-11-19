@@ -148,11 +148,13 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   {
     key: 'supplier', navKey: 'supplier', title: 'Supplier',
     items: [
-      { name: 'page:supplier.dashboard', label: 'Dashboard' },
-      { name: 'page:supplier.report', label: 'Report' },
-      { name: 'page:supplier.payments', label: 'Transaction' },
+      // Same names, same order as the sidebar, so the ticks and the menu read
+      // as one list rather than as two different features.
+      { name: 'page:supplier.dashboard', label: 'Suppliers' },
+      { name: 'page:supplier.payments', label: 'Transactions' },
       { name: 'page:supplier.ledger', label: 'Ledger' },
       { name: 'page:supplier.targets', label: 'Targets' },
+      { name: 'page:supplier.report', label: 'Target Report' },
     ],
     deletePermission: 'act:supplier.delete',
   },

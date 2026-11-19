@@ -118,11 +118,13 @@ export default function Layout() {
     {
       key: 'supplier', label: 'Supplier', icon: <Truck size={18} weight="duotone" />,
       children: [
-        { key: 'suppDash', label: t('nav_dashboard', 'Dashboard'), icon: <Building2 size={16} />, path: '/purchase/suppliers' },
-          { key: 'supplierReport', label: t('nav_supplierReport', 'Report'), icon: <BarChart3 size={16} />, path: '/purchase/supplier-report' },
-        { key: 'purchPayments', label: t('nav_transaction', 'Transaction'), icon: <CreditCard size={16} />, path: '/purchase/payments' },
-        { key: 'supplierLedger', label: t('nav_supplierLedger', 'Ledger'), icon: <FileText size={16} />, path: '/purchase/supplier-ledger' },
-        { key: 'supplierTargets', label: t('nav_supplierTargets', 'Targets'), icon: <BarChart3 size={16} />, path: '/purchase/supplier-targets' },
+        // Named and ordered as the design has them. The paths are unchanged, so
+        // bookmarks and the recycle bin's links still land where they did.
+        { key: 'suppDash', label: t('nav_suppliers', 'Suppliers'), icon: <Building2 size={16} />, path: '/purchase/suppliers' },
+        { key: 'purchPayments', label: t('nav_transactions', 'Transactions'), icon: <CreditCard size={16} />, path: '/purchase/payments' },
+        { key: 'supplierLedger', label: t('nav_supplierLedger', 'Ledger'), icon: <BookOpen size={16} />, path: '/purchase/supplier-ledger' },
+        { key: 'supplierTargets', label: t('nav_supplierTargets', 'Targets'), icon: <Target size={16} />, path: '/purchase/supplier-targets' },
+        { key: 'supplierReport', label: t('nav_targetReport', 'Target Report'), icon: <BarChart3 size={16} />, path: '/purchase/supplier-report' },
       ],
     },
     {

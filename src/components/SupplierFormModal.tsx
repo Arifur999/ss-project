@@ -177,6 +177,7 @@ export default function SupplierFormModal({
                   onClick={() => setForm({ ...form, pending: 'owe' })}
                   from={t('supplier_capMe')}
                   to={t('supplier_capSup')}
+                  caption={t('supplier_openDue')}
                   tone="red"
                 />
                 <Direction
@@ -184,12 +185,16 @@ export default function SupplierFormModal({
                   onClick={() => setForm({ ...form, pending: 'advance' })}
                   from={t('supplier_capSup')}
                   to={t('supplier_capMe')}
+                  caption={t('supplier_openAdv')}
                   tone="green"
                 />
               </div>
             </div>
 
-            <Field label={t('supplier_howMuch')}>
+            {/* The amount's label takes the name of whichever side was picked,
+                so the field says which of the two figures is being typed
+                rather than leaving it to the arrow above. */}
+            <Field label={`${form.pending === 'owe' ? t('supplier_openDue') : t('supplier_openAdv')} ${t('supplier_taka')}`}>
               <input
                 type="number" min={0} className="input font-semibold"
                 value={form.amount || ''}
@@ -242,12 +247,20 @@ function Pick({ active, onClick, label }: { active: boolean; onClick: () => void
   )
 }
 
-/** Who hands money to whom, drawn as the arrow it is. */
-function Direction({ active, onClick, from, to, tone }: {
+/**
+ * Who hands money to whom, drawn as the arrow it is.
+ *
+ * The caption names the figure in the words the books use - opening due or
+ * advance - because the arrow says which direction the money goes but not what
+ * the resulting number is called, and that name is what the owner will look
+ * for everywhere else in the app.
+ */
+function Direction({ active, onClick, from, to, caption, tone }: {
   active: boolean
   onClick: () => void
   from: string
   to: string
+  caption: string
   tone: 'red' | 'green'
 }) {
   return (
@@ -255,15 +268,18 @@ function Direction({ active, onClick, from, to, tone }: {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex items-center justify-center gap-2.5 rounded-xl border px-3 py-3 transition ${
+      className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-3 transition ${
         active ? 'border-navy-900 bg-neutral-50 ring-2 ring-navy-900/10' : 'border-slate-200 hover:bg-neutral-50'
       }`}
     >
-      <span className="text-[11.5px] font-semibold text-slate-700">{from}</span>
-      <span className={`flex items-center gap-0.5 text-[13px] font-bold ${tone === 'red' ? 'text-brand-red' : 'text-brand-green'}`}>
-        ৳ <ArrowRight size={13} weight="bold" />
+      <span className="flex items-center justify-center gap-2.5">
+        <span className="text-[11.5px] font-semibold text-slate-700">{from}</span>
+        <span className={`flex items-center gap-0.5 text-[13px] font-bold ${tone === 'red' ? 'text-brand-red' : 'text-brand-green'}`}>
+          ৳ <ArrowRight size={13} weight="bold" />
+        </span>
+        <span className="text-[11.5px] font-semibold text-slate-700">{to}</span>
       </span>
-      <span className="text-[11.5px] font-semibold text-slate-700">{to}</span>
+      <span className={`text-xs font-bold ${tone === 'red' ? 'text-brand-red' : 'text-brand-green'}`}>{caption}</span>
     </button>
   )
 }
