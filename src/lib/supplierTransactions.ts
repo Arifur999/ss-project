@@ -1,4 +1,4 @@
-import { isCashCommission, isCreditedCommission, isReturn, type IncomeLike, type PaymentLike, type SupplierLike } from './supplierBook'
+import { isReturn, isSupplierCommission, type IncomeLike, type PaymentLike, type SupplierLike } from './supplierBook'
 import { roundTaka } from './utils'
 
 // ---------------------------------------------------------------------------
@@ -30,8 +30,6 @@ export interface SupplierTx {
   note: string
   /** The account it moved through, blank when nothing moved. */
   account: string
-  /** Only on commission: cut off the due rather than received as cash. */
-  credited: boolean
 }
 
 const dayOf = (value: unknown) => String(value || '').slice(0, 10)
@@ -66,16 +64,14 @@ export function supplierTransactions(input: {
       amount: roundTaka(payment.amount),
       note: String(payment.notes || ''),
       account: String(payment.account_name || ''),
-      credited: false,
     })
   }
 
   for (const income of input.incomes || []) {
     const returned = isReturn(income)
-    const credited = isCreditedCommission(income)
     // Anything else in other_incomes belongs to another part of the business -
     // loan profit, for one - and is not a movement with a supplier.
-    if (!returned && !credited && !isCashCommission(income)) continue
+    if (!returned && !isSupplierCommission(income)) continue
 
     const supplierId = String(income.supplier_id || '')
     rows.push({
@@ -89,7 +85,6 @@ export function supplierTransactions(input: {
       amount: roundTaka(income.amount),
       note: String(income.notes || ''),
       account: String(income.account_name || ''),
-      credited: returned ? false : credited,
     })
   }
 
@@ -101,12 +96,8 @@ export function supplierTransactions(input: {
 export interface TxTotals {
   count: number
   payment: number
-  /** Both kinds together, which is what the owner earned. */
+  /** Commission earned, all of which credits the supplier account. */
   commission: number
-  /** The part cut off a due. */
-  commissionCredited: number
-  /** The part that arrived as money. */
-  commissionCash: number
   returns: number
 }
 
@@ -120,14 +111,11 @@ export interface TxTotals {
  */
 export function txTotals(rows: SupplierTx[]): TxTotals {
   const sum = (kept: SupplierTx[]) => roundTaka(kept.reduce((total, row) => total + row.amount, 0))
-  const commission = rows.filter(row => row.kind === 'commission')
 
   return {
     count: rows.length,
     payment: sum(rows.filter(row => row.kind === 'payment')),
-    commission: sum(commission),
-    commissionCredited: sum(commission.filter(row => row.credited)),
-    commissionCash: sum(commission.filter(row => !row.credited)),
+    commission: sum(rows.filter(row => row.kind === 'commission')),
     returns: sum(rows.filter(row => row.kind === 'return')),
   }
 }

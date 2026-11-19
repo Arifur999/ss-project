@@ -207,7 +207,7 @@ export default function SupplierLedger() {
                       {entry.detail && <span className="ml-2 text-slate-500">{entry.detail}</span>}
                       {entry.kind === 'commission' && (
                         <span className="ml-2 text-xs text-slate-400">
-                          {entry.credited ? t('supplier_commAdj') : t('supplier_commCash')}
+                          {t('supplier_commAdj')}
                         </span>
                       )}
                       {entry.kind === 'bill' && !!entry.discount && (

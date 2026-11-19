@@ -1,4 +1,4 @@
-import { isCashCommission, isCreditedCommission, type IncomeLike, type PaymentLike, type PurchaseLike, type SupplierLike } from './supplierBook'
+import { isSupplierCommission, type IncomeLike, type PaymentLike, type PurchaseLike, type SupplierLike } from './supplierBook'
 import { monthlyTargetFor, type TargetRow } from './supplierTargets'
 import { roundTaka } from './utils'
 
@@ -102,9 +102,9 @@ export function supplierYearReport(input: {
 
   for (const income of input.incomes || []) {
     if (!mine(income.supplier_id)) continue
-    // A damage refund is neither kind of commission: it is goods going back,
-    // and counting it would put breakages in a column read as earnings.
-    if (!isCreditedCommission(income) && !isCashCommission(income)) continue
+    // A damage refund is not commission: it is goods going back, and counting
+    // it would put breakages in a column read as earnings.
+    if (!isSupplierCommission(income)) continue
     const bucket = bucketOf(income.date)
     if (!bucket) continue
     months[bucket - 1].commission = roundTaka(months[bucket - 1].commission + roundTaka(income.amount))

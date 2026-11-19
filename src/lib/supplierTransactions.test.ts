@@ -23,10 +23,11 @@ describe('supplierTransactions', () => {
     expect(rows.map(row => row.kind).sort()).toEqual(['commission', 'commission', 'payment', 'return'])
   })
 
-  it('tells a credited commission from a cash one', () => {
+  it('counts a commission whether or not the row names an account', () => {
+    // Commission always credits the account held with the supplier, and every
+    // row in the database carries an account because the old form demanded one.
     const rows = supplierTransactions({ suppliers, payments, incomes })
-    expect(rows.find(row => row.rowId === 'i1')?.credited).toBe(false)
-    expect(rows.find(row => row.rowId === 'i2')?.credited).toBe(true)
+    expect(rows.filter(row => row.kind === 'commission')).toHaveLength(2)
   })
 
   it('reads goods sent back as its own kind, not as commission', () => {
@@ -34,7 +35,6 @@ describe('supplierTransactions', () => {
     const rows = supplierTransactions({ suppliers, payments, incomes })
     const returned = rows.find(row => row.rowId === 'i3')
     expect(returned?.kind).toBe('return')
-    expect(returned?.credited).toBe(false)
   })
 
   it('leaves income that belongs to another part of the business alone', () => {
@@ -88,22 +88,14 @@ describe('txTotals', () => {
     expect(totals.returns).toBe(9_000)
   })
 
-  /**
-   * Commission is reported three ways because the two kinds answer different
-   * questions: what the supplier gave, what reached an account, and what came
-   * off a due. One figure would leave the owner unable to reconcile either.
-   */
-  it('splits commission into cash and credited, and still gives the whole', () => {
+  it('adds every commission into one figure', () => {
     const totals = txTotals(supplierTransactions({ suppliers, payments, incomes }))
     expect(totals.commission).toBe(15_000)
-    expect(totals.commissionCash).toBe(12_000)
-    expect(totals.commissionCredited).toBe(3_000)
-    expect(totals.commissionCash + totals.commissionCredited).toBe(totals.commission)
   })
 
   it('counts an empty list as zero everywhere, not as nothing to show', () => {
     expect(txTotals([])).toEqual({
-      count: 0, payment: 0, commission: 0, commissionCredited: 0, commissionCash: 0, returns: 0,
+      count: 0, payment: 0, commission: 0, returns: 0,
     })
   })
 })

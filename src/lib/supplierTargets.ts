@@ -108,8 +108,12 @@ export interface PeriodFigures {
  * The three ways the owner can set a target, as the one row the table stores.
  *
  * - `one`   a single month, at that amount
- * - `range` every month from one to another, at that amount each
+ * - `range` every month from one to another, sharing one total
  * - `year`  a figure for the whole year, spread evenly over its twelve months
+ *
+ * Only `one` names a per-month figure; the other two name a total that the
+ * months share, which is how the agreement is usually struck - "twelve lakh
+ * between March and August" rather than two lakh a month six times.
  *
  * All three end as a start month, an end month and a total, so the stored shape
  * never has to know which route it came by. `monthlyTargetFor` divides it back,
@@ -128,7 +132,7 @@ export function periodFromMonthly(input: {
   /** For `range`: "YYYY-MM" at each end. */
   from?: string
   to?: string
-  /** Per month for `one` and `range`; for `year`, the whole year's figure. */
+  /** Per month for `one`; the whole period's total for `range` and `year`. */
   amount: number
 }): PeriodFigures {
   const amount = roundTaka(input.amount)
@@ -166,7 +170,7 @@ export function periodFromMonthly(input: {
   return {
     start_year: start.year, start_month: start.month,
     end_year: end.year, end_month: end.month,
-    total_amount: roundTaka(amount * months), months,
+    total_amount: amount, months,
   }
 }
 

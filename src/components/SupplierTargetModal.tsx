@@ -55,8 +55,10 @@ export default function SupplierTargetModal({
     mode: 'one' as Mode,
     year: thisYear,
     month: thisMonthNo,
-    from: monthKey,
-    to: `${thisYear}-12`,
+    // Empty until the owner clicks them on the grid. Nothing is pre-picked:
+    // a range the form chose for them is a range they have to notice and undo.
+    from: '',
+    to: '',
     amount: 0,
     yearAmount: 0,
   })
@@ -124,8 +126,30 @@ export default function SupplierTargetModal({
     [form]
   )
 
-  const covered = useMemo(() => monthsCovered(figures), [figures])
+  /** Nothing is covered in custom mode until both ends have been clicked. */
+  const rangeReady = form.mode !== 'range' || (!!form.from && !!form.to)
+  const covered = useMemo(() => (rangeReady ? monthsCovered(figures) : []), [figures, rangeReady])
   const perMonth = figures.months > 0 ? figures.total_amount / figures.months : 0
+
+  const monthName = (key: string) => monthShort(Number(key.slice(5, 7)))
+  const selectedText = !form.from
+    ? ''
+    : !form.to
+      ? `${monthName(form.from)} …`
+      : `${monthName(form.from)} – ${monthName(form.to)}`
+
+  /**
+   * Clicking the grid picks the range: first click sets one end, second sets
+   * the other, a third starts again. Clicked out of order they are swapped,
+   * because the order they were clicked in is not information.
+   */
+  function pickMonth(month: number) {
+    if (form.mode !== 'range') return
+    const key = `${form.year}-${String(month).padStart(2, '0')}`
+    if (!form.from || form.to) { setForm({ ...form, from: key, to: '' }); return }
+    const [from, to] = key < form.from ? [key, form.from] : [form.from, key]
+    setForm({ ...form, from, to })
+  }
 
   /** Months in this year that another target already covers for this supplier. */
   const taken = useMemo(() => {
@@ -147,6 +171,10 @@ export default function SupplierTargetModal({
   const clashes = covered.filter(month => taken.has(month)).length
 
   const info = (() => {
+    // In custom mode the months come first: there is nothing to total until
+    // the owner has said which months they are totalling.
+    if (form.mode === 'range' && !rangeReady) return t('supplier_clickFirst')
+
     const amount = form.mode === 'year' ? form.yearAmount : form.amount
     if (!amount) return t('supplier_infoEmpty')
     if (form.mode === 'one') {
@@ -157,7 +185,7 @@ export default function SupplierTargetModal({
     if (form.mode === 'range') {
       return t('supplier_rangeInfo')
         .replace('{n}', String(figures.months))
-        .replace('{a}', formatCurr(form.amount))
+        .replace('{a}', formatCurr(perMonth))
         .replace('{t}', formatCurr(figures.total_amount))
     }
     return t('supplier_yearInfo')
@@ -167,6 +195,9 @@ export default function SupplierTargetModal({
 
   async function save() {
     if (!form.supplier_id) { setError(t('supplier_errTgSup')); return }
+    // Without both ends the range is half-chosen, and saving it would quietly
+    // pick an end the owner never clicked.
+    if (!rangeReady) { setError(t('supplier_errTgMonths')); return }
     const amount = form.mode === 'year' ? form.yearAmount : form.amount
     if (!amount || amount <= 0) { setError(t('supplier_tgErr')); return }
     setError('')
@@ -264,13 +295,17 @@ export default function SupplierTargetModal({
 
             {form.mode === 'range' && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Field label={t('supplier_fromMonth')}>
-                  <input type="month" className="input" value={form.from} onChange={event => setForm({ ...form, from: event.target.value })} />
+                <Field label={t('supplier_pickYear')}>
+                  <select className="input" value={form.year} onChange={event => setForm({ ...form, year: Number(event.target.value), from: '', to: '' })}>
+                    {yearOptions.map(year => <option key={year} value={year}>{year}</option>)}
+                  </select>
                 </Field>
-                <Field label={t('supplier_toMonth')}>
-                  <input type="month" className="input" value={form.to} onChange={event => setForm({ ...form, to: event.target.value })} />
+                {/* Read-only: the months are chosen on the grid below, which is
+                    the only place that can also show what is already set. */}
+                <Field label={t('supplier_selMonths')}>
+                  <input className="input bg-neutral-50" readOnly value={selectedText} placeholder={t('supplier_clickFirst')} />
                 </Field>
-                <Field label={t('supplier_perMonthAmt')}>
+                <Field label={t('supplier_totalTg')}>
                   <input
                     type="number" min={0} className="input font-semibold"
                     value={form.amount || ''}
@@ -301,37 +336,37 @@ export default function SupplierTargetModal({
 
             {/* Which months of this year already carry a figure for this
                 supplier, and which this target is about to cover. Without it
-                the owner cannot tell that a save is going to replace
-                something. */}
-            {taken.size > 0 && (
-              <div className="flex flex-col gap-2">
-                <span className="label mb-0">{t('supplier_gridTitle').replace('{y}', String(form.year))}</span>
-                <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))' }}>
-                  {MONTHS.map(month => {
-                    const key = `${form.year}-${String(month).padStart(2, '0')}`
-                    const already = taken.get(key)
-                    const covering = covered.includes(key)
-                    return (
-                      <div
-                        key={key}
-                        className={`rounded-lg border px-2 py-1.5 text-center ${
-                          covering
-                            ? 'border-navy-900 bg-neutral-50'
-                            : already
-                              ? 'border-slate-200 bg-white'
-                              : 'border-transparent bg-neutral-50/60'
-                        }`}
-                      >
-                        <span className="block text-xs font-bold text-slate-700">{monthShort(month)}</span>
-                        <span className="block text-[11.5px] text-slate-500">
-                          {already ? formatCurr(already) : '—'}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
+            {/* Always shown, not only when something is already set: in custom
+                mode this grid IS the month picker, and it is also the only
+                place that can say which months a save is about to replace. */}
+            <div className="flex flex-col gap-2">
+              <span className="label mb-0">{t('supplier_gridTitle').replace('{y}', String(form.year))}</span>
+              <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))' }}>
+                {MONTHS.map(month => {
+                  const key = `${form.year}-${String(month).padStart(2, '0')}`
+                  const already = taken.get(key)
+                  const covering = covered.includes(key)
+                  const pickable = form.mode === 'range'
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => pickMonth(month)}
+                      disabled={!pickable}
+                      aria-pressed={covering}
+                      className={`rounded-lg border bg-white px-2 py-1.5 text-center transition ${
+                        covering ? 'border-navy-900 ring-1 ring-navy-900/10' : 'border-slate-200'
+                      } ${pickable ? 'cursor-pointer hover:border-navy-900' : 'cursor-default'}`}
+                    >
+                      <span className="block text-xs font-bold text-slate-700">{monthShort(month)}</span>
+                      <span className={`block text-[11.5px] ${already ? 'text-slate-600' : 'text-slate-400'}`}>
+                        {already ? formatCurr(already) : t('supplier_gridEmpty')}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
-            )}
+            </div>
 
             <p className="rounded-[10px] bg-blue-50 px-3 py-2.5 text-[13.5px] font-semibold text-blue-900">{info}</p>
 

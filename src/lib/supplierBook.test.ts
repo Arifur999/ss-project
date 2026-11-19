@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isCashCommission,
-  isCreditedCommission,
   isReturn,
+  isSupplierCommission,
   supplierBook,
   supplierLedger,
   supplierRows,
@@ -15,35 +14,32 @@ const bill = (over: Record<string, unknown> = {}) => ({
   purchase_items: [{ total_amount: 100_000, sp_amount: 0 }], ...over,
 })
 
-describe('telling the three kinds of supplier income apart', () => {
+describe('what counts as commission', () => {
   /**
-   * The distinction the whole module turns on. Commission cut off a due and
-   * commission paid in cash are not the same money: the first settles the bill,
-   * the second lands in an account and leaves the bill where it was.
+   * The rule the whole module turns on, and the one that was wrong.
+   *
+   * Commission is never cash in hand: the supplier credits it to the account
+   * the business holds with them. Whether an account was named when the row
+   * was entered says nothing about that - and every commission in the database
+   * carries one, because the old Others Income form demanded it.
    */
-  it('reads no account as cut from the due', () => {
-    expect(isCreditedCommission({ income_type: 'supplier', amount: 1, account_id: null })).toBe(true)
-    expect(isCreditedCommission({ income_type: 'supplier', amount: 1, account_id: 'acc-1' })).toBe(false)
+  it('counts a supplier commission whether or not an account was named', () => {
+    expect(isSupplierCommission({ income_type: 'supplier', amount: 1, account_id: null })).toBe(true)
+    expect(isSupplierCommission({ income_type: 'supplier', amount: 1, account_id: 'acc-1' })).toBe(true)
   })
 
-  it('reads an account as paid in cash', () => {
-    expect(isCashCommission({ income_type: 'supplier', amount: 1, account_id: 'acc-1' })).toBe(true)
-    expect(isCashCommission({ income_type: 'supplier', amount: 1, account_id: null })).toBe(false)
-  })
-
-  it('keeps a damage refund out of both', () => {
-    // Goods sent back is its own thing. Counting it as commission would make
-    // the Commission column include breakages.
+  it('keeps a damage refund out of it', () => {
+    // Goods sent back moves the account the same way, but it is not commission
+    // and the Commission column must not include breakages.
     const refund = { income_type: 'supplier', amount: 1, account_id: null, damage_entry_id: 'dmg-1' }
     expect(isReturn(refund)).toBe(true)
-    expect(isCreditedCommission(refund)).toBe(false)
-    expect(isCashCommission(refund)).toBe(false)
+    expect(isSupplierCommission(refund)).toBe(false)
   })
 
   it('ignores income that is not from a supplier at all', () => {
     // The Loan module books profit received as Other Income with type "other".
-    expect(isCreditedCommission({ income_type: 'other', amount: 1, account_id: null })).toBe(false)
-    expect(isCashCommission({ income_type: 'other', amount: 1, account_id: 'acc-1' })).toBe(false)
+    expect(isSupplierCommission({ income_type: 'other', amount: 1, account_id: null })).toBe(false)
+    expect(isSupplierCommission({ income_type: 'other', amount: 1, account_id: 'acc-1' })).toBe(false)
   })
 })
 
@@ -59,7 +55,7 @@ describe('supplierRows', () => {
    * The row has to add up by eye: opening plus subtotal less total order is the
    * balance beside it. A reader checking that by hand must find it true.
    */
-  it('adds payment and credited commission into one subtotal that reconciles', () => {
+  it('adds payment and commission into one subtotal that reconciles', () => {
     const [row] = supplierRows({
       suppliers: [sup()],
       purchases: [bill()],
@@ -68,51 +64,58 @@ describe('supplierRows', () => {
     })
     expect(row.payment).toBe(60_000)
     expect(row.commission).toBe(12_000)
-    expect(row.commissionCredited).toBe(12_000)
     expect(row.subtotal).toBe(72_000)
     expect(row.balance).toBe(-28_000)
     expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
   })
 
   /**
-   * The correction that matters most on this page.
-   *
-   * The Other Income form requires an account, so in practice every commission
-   * the owner records is cash that arrived in an account of theirs. Counting it
-   * as settling the due - which the design's "Subtotal = Payment + Commission"
-   * would have it do - understates what is owed, and the owner pays the
-   * supplier short. So it is shown and it moves nothing.
+   * The owner's own example: owe them 50,000, they give 25,000 commission, so
+   * 25,000 is still owed.
    */
-  it('shows cash commission but keeps it out of the subtotal and the balance', () => {
+  it('takes commission off what is owed', () => {
     const [row] = supplierRows({
       suppliers: [sup()],
-      purchases: [bill()],
+      purchases: [bill({ purchase_items: [{ total_amount: 50_000, sp_amount: 0 }] })],
       payments: [],
-      incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: 'acc-1' }],
+      incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 25_000, account_id: 'acc-1' }],
     })
-    // Visible, because a column that counted only credited commission would
-    // read zero on every row in the real database.
-    expect(row.commission).toBe(12_000)
-    expect(row.commissionCredited).toBe(0)
-    expect(row.subtotal).toBe(0)
-    expect(row.balance).toBe(-100_000)
-    expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
+    expect(row.balance).toBe(-25_000)
   })
 
-  it('counts both kinds in the commission column and only one in the balance', () => {
+  /**
+   * The other half of the same example: they already hold 5,00,000 of yours and
+   * give 20,000 commission, so they hold 5,20,000 - money that buys the next
+   * load of goods.
+   */
+  it('adds commission to an advance already sitting with them', () => {
     const [row] = supplierRows({
-      suppliers: [sup()],
-      purchases: [bill()],
+      suppliers: [sup({ opening_due: 500_000, due_type: 'pawna' })],
+      purchases: [],
       payments: [],
-      incomes: [
-        { supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: 'acc-1' },
-        { supplier_id: 'sup-a', income_type: 'supplier', amount: 3_000, account_id: null },
-      ],
+      incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 20_000, account_id: 'acc-1' }],
     })
-    expect(row.commission).toBe(15_000)
-    expect(row.commissionCredited).toBe(3_000)
-    expect(row.balance).toBe(-97_000)
-    expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
+    expect(row.balance).toBe(520_000)
+  })
+
+  /**
+   * The correction that matters most. Every commission in the database carries
+   * an account, because the old form demanded one - so reading an account as
+   * "this was cash, leave the due alone" left all of it out of the balances it
+   * should have moved.
+   */
+  it('moves the account whether or not the row names one', () => {
+    const withAccount = supplierRows({
+      suppliers: [sup()], purchases: [bill()], payments: [],
+      incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: 'acc-1' }],
+    })[0]
+    const without = supplierRows({
+      suppliers: [sup()], purchases: [bill()], payments: [],
+      incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: null }],
+    })[0]
+    expect(withAccount.balance).toBe(-88_000)
+    expect(withAccount.balance).toBe(without.balance)
+    expect(withAccount.commission).toBe(12_000)
   })
 
   it('counts money handed over on the bill itself as payment', () => {
@@ -224,22 +227,18 @@ describe('supplierBook', () => {
     expect(line?.discount).toBe(2_000)
   })
 
-  it('shows cash commission without moving the balance', () => {
-    // It is money the supplier paid you, not money off the bill. Leaving it
-    // out would be worse: the owner would look for it and not find it.
-    const book = supplierBook({ supplier: sup(), purchases: [], payments: [], incomes: [incomes[1]] })
-    const cash = book.find(entry => entry.kind === 'commission')
-    expect(cash?.credited).toBe(false)
-    expect(cash?.minus).toBe(0)
-    expect(cash?.after).toBe(0)
+  it('takes commission off what you owe', () => {
+    const book = supplierBook({ supplier: sup(), purchases: [bill()], payments: [], incomes: [incomes[0]] })
+    const line = book.find(entry => entry.kind === 'commission')
+    expect(line?.minus).toBe(12_000)
+    expect(book[book.length - 1].after).toBe(-88_000)
   })
 
-  it('takes credited commission off what you owe', () => {
-    const book = supplierBook({ supplier: sup(), purchases: [bill()], payments: [], incomes: [incomes[0]] })
-    const credited = book.find(entry => entry.kind === 'commission')
-    expect(credited?.credited).toBe(true)
-    expect(credited?.minus).toBe(12_000)
-    expect(book[book.length - 1].after).toBe(-88_000)
+  it('does the same for a commission row that names an account', () => {
+    const book = supplierBook({ supplier: sup(), purchases: [bill()], payments: [], incomes: [incomes[1]] })
+    const line = book.find(entry => entry.kind === 'commission')
+    expect(line?.minus).toBe(5_000)
+    expect(book[book.length - 1].after).toBe(-95_000)
   })
 
   it('takes goods returned off what you owe, as their own kind', () => {

@@ -117,14 +117,14 @@ describe('periodFromMonthly', () => {
     expect(row).toMatchObject({ start_month: 1, end_month: 12, total_amount: 4_800_000, months: 12 })
   })
 
-  it('multiplies a per-month amount across a range', () => {
-    const row = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-04', to: '2026-09', amount: 200_000 })
+  it('shares one total across the months of a range', () => {
+    const row = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-04', to: '2026-09', amount: 1_200_000 })
     expect(row.months).toBe(6)
     expect(row.total_amount).toBe(1_200_000)
   })
 
   it('carries a range across a year boundary', () => {
-    const row = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-11', to: '2027-02', amount: 100_000 })
+    const row = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-11', to: '2027-02', amount: 400_000 })
     expect(row).toMatchObject({
       start_year: 2026, start_month: 11, end_year: 2027, end_month: 2,
       months: 4, total_amount: 400_000,
@@ -138,7 +138,7 @@ describe('periodFromMonthly', () => {
    * says nothing, so they are swapped rather than rejected.
    */
   it('swaps a backwards range instead of refusing it', () => {
-    const row = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-09', to: '2026-04', amount: 200_000 })
+    const row = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-09', to: '2026-04', amount: 1_200_000 })
     expect(row).toMatchObject({ start_month: 4, end_month: 9, months: 6, total_amount: 1_200_000 })
   })
 
@@ -149,7 +149,7 @@ describe('periodFromMonthly', () => {
    */
   it('reads back as the monthly figure that was typed', () => {
     const one = periodFromMonthly({ mode: 'one', year: 2026, month: 7, amount: 250_000 })
-    const range = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-03', to: '2026-08', amount: 250_000 })
+    const range = periodFromMonthly({ mode: 'range', year: 2026, from: '2026-03', to: '2026-08', amount: 1_500_000 })
     const year = periodFromMonthly({ mode: 'year', year: 2026, amount: 3_000_000 })
 
     const readBack = (figures: ReturnType<typeof periodFromMonthly>) =>

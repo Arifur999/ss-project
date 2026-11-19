@@ -33,7 +33,6 @@ export interface TxEditTarget {
   kind: TxFormKind
   date: string
   supplier_id: string
-  credited: boolean
   amount: number
   account_id: string
   notes: string
@@ -43,7 +42,6 @@ const emptyForm = (kind: TxFormKind, supplierId: string) => ({
   kind,
   date: todayISO(),
   supplier_id: supplierId,
-  credited: false,
   amount: 0,
   account_id: '',
   notes: '',
@@ -77,7 +75,6 @@ export default function SupplierTxModal({
         kind: editing.kind,
         date: editing.date,
         supplier_id: editing.supplier_id,
-        credited: editing.credited,
         amount: editing.amount,
         account_id: editing.account_id,
         notes: editing.notes,
@@ -88,8 +85,9 @@ export default function SupplierTxModal({
   const supplierOptions = suppliers.map(row => ({ value: String(row.id), label: row.company_name || row.name || '' }))
   const accountOptions = accounts.map(row => ({ value: String(row.id), label: row.name }))
 
-  /** A commission cut off a due moves no money, so it names no account. */
-  const needsAccount = form.kind === 'payment' || !form.credited
+  // Only a payment names an account. Commission is credited to the account
+  // held with the supplier, so no account of the owner's is involved.
+  const needsAccount = form.kind === 'payment'
 
   async function save() {
     if (!form.supplier_id) { toast.error(t('supplier_errSup')); return }
@@ -128,8 +126,11 @@ export default function SupplierTxModal({
           // null, not an empty string. This is the field that decides whether
           // the commission settled a due or landed in an account, and the
           // whole supplier section reads it.
-          account_id: form.credited ? null : form.account_id,
-          account_name: form.credited ? '' : (account?.name || ''),
+          // Null, always. Commission never lands in one of the owner's own
+          // accounts - it is credited to the account held with the supplier,
+          // and the whole supplier ledger reads this field to know that.
+          account_id: null,
+          account_name: '',
           notes: form.notes,
         }
         const { error } = editing
@@ -162,7 +163,7 @@ export default function SupplierTxModal({
             <div className="grid grid-cols-2 gap-2">
               <Choice
                 active={form.kind === 'payment'}
-                onClick={() => setForm({ ...form, kind: 'payment', credited: false })}
+                onClick={() => setForm({ ...form, kind: 'payment' })}
                 title={t('supplier_kPayL')}
                 hint={t('supplier_kPayH')}
               />
@@ -191,29 +192,6 @@ export default function SupplierTxModal({
             />
           </div>
         </div>
-
-        {/* The choice nothing else in the app could express: until this form
-            existed the Others Income page required an account, so only
-            commission received as cash could be recorded at all. */}
-        {form.kind === 'commission' && (
-          <div>
-            <label className="label">{t('supplier_howGot')}</label>
-            <div className="grid grid-cols-2 gap-2">
-              <Choice
-                active={form.credited}
-                onClick={() => setForm({ ...form, credited: true, account_id: '' })}
-                title={t('supplier_hAdj')}
-                hint={t('supplier_hAdjH')}
-              />
-              <Choice
-                active={!form.credited}
-                onClick={() => setForm({ ...form, credited: false })}
-                title={t('supplier_hCash')}
-                hint={t('supplier_hCashH')}
-              />
-            </div>
-          </div>
-        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
@@ -244,10 +222,7 @@ export default function SupplierTxModal({
           <input className="input" value={form.notes} onChange={event => setForm({ ...form, notes: event.target.value })} />
         </div>
 
-        {/* Said before saving, not after: a credited commission appears in no
-            cash account, and an owner who went looking for it on the Balance
-            page would think the save had failed. */}
-        {form.kind === 'commission' && form.credited && (
+        {form.kind === 'commission' && (
           <p className="rounded-lg bg-neutral-50 p-3 text-xs text-slate-600">{t('supplier_commNote')}</p>
         )}
 

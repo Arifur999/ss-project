@@ -121,7 +121,7 @@ export default function SupplierPayments() {
 
   /** How the money moved, in the owner's words rather than the table's. */
   function howOf(row: SupplierTx): string {
-    if (row.kind === 'commission' && row.credited) return t('supplier_commAdj')
+    if (row.kind === 'commission') return t('supplier_commAdj')
     return row.account || ''
   }
 
@@ -155,7 +155,6 @@ export default function SupplierPayments() {
       kind: row.kind === 'payment' ? 'payment' : 'commission',
       date: String(source.date || '').slice(0, 10),
       supplier_id: String(source.supplier_id || ''),
-      credited: row.kind === 'commission' ? row.credited : false,
       amount: Number(source.amount || 0),
       account_id: String(source.account_id || ''),
       notes: String(source.notes || ''),
@@ -224,11 +223,7 @@ export default function SupplierPayments() {
         <Card
           label={t('supplier_kCommM')}
           value={formatCurr(month.commission)}
-          // Both halves named, because the two are not interchangeable: one
-          // reached an account, the other only lowered a due.
-          sub={t('supplier_commSplit')
-            .replace('{a}', formatCurr(month.commissionCredited))
-            .replace('{b}', formatCurr(month.commissionCash))}
+          sub={t('supplier_kCommSub')}
           tone="blue"
         />
         <Card label={t('supplier_kRetM')} value={formatCurr(month.returns)} sub={monthName(thisMonth, formatDateShort)} tone="red" />

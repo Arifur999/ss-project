@@ -12,21 +12,24 @@ import { roundTaka } from './utils'
 // without a page or a network.
 //
 // ---------------------------------------------------------------------------
-// The one distinction the whole file turns on
+// What commission is, and where it goes
 // ---------------------------------------------------------------------------
-// Commission reaches the business two ways and they are NOT the same money.
+// Commission from a supplier is never cash in hand. It is credited to the
+// account the business holds WITH that supplier, and it always moves that
+// account:
 //
-//   credited - the supplier cut it off what you owe them. No cash moved. It
-//              settles the bill exactly as a payment does, so it belongs on
-//              the paid side of the account.
-//   cash     - the supplier paid it to you. The money landed in an account and
-//              what you owe them is untouched.
+//   owe them 50,000, get 25,000 commission  ->  you now owe 25,000
+//   hold 5,00,000 with them, get 20,000     ->  you now hold 5,20,000
 //
-// They are told apart by whether the other_incomes row carries an account:
-// no account means nothing moved between accounts, which is what being cut off
-// a due looks like. That is the same convention the rest of the app already
-// uses for a money row that reaches the profit and loss without touching the
-// Balance Dashboard.
+// Either way the money is theirs to set against goods: the second case can be
+// spent on the next purchase. So commission sits on the same side of the book
+// as a payment, and nothing about it depends on whether an account was named
+// when it was entered.
+//
+// That last point matters for the rows already in the database. The old Others
+// Income form demanded an account on every entry, so every commission ever
+// recorded carries one. Reading that as "this was cash, leave the due alone"
+// left all of it out of the balances it should have moved.
 // ---------------------------------------------------------------------------
 
 export interface SupplierLike {
@@ -69,13 +72,14 @@ export interface IncomeLike {
   damage_entry_id?: unknown
 }
 
-/** Commission the supplier settled by cutting the due: no account against it. */
-export const isCreditedCommission = (row: IncomeLike): boolean =>
-  String(row.income_type || '') === 'supplier' && !row.account_id && !row.damage_entry_id
-
-/** Commission the supplier actually paid: it landed in an account. */
-export const isCashCommission = (row: IncomeLike): boolean =>
-  String(row.income_type || '') === 'supplier' && !!row.account_id && !row.damage_entry_id
+/**
+ * Commission from a supplier: always credited to the account held with them.
+ *
+ * A damage refund is excluded because it is goods going back, not commission -
+ * it moves the same way but belongs in its own column.
+ */
+export const isSupplierCommission = (row: IncomeLike): boolean =>
+  String(row.income_type || '') === 'supplier' && !row.damage_entry_id
 
 /** Goods sent back. The Damage module writes these against the supplier. */
 export const isReturn = (row: IncomeLike): boolean =>
@@ -92,18 +96,9 @@ export interface SupplierRow {
   totalOrder: number
   /** Cash that reached them, on the bill and afterwards. */
   payment: number
-  /**
-   * Every taka of commission earned from this supplier, both kinds.
-   *
-   * Shown rather than only the credited part because in practice almost all of
-   * it is cash: the Other Income form requires an account, so a credited row
-   * can only come from a back-office correction. A column that counted only
-   * those would read zero on every row.
-   */
+  /** Every taka of commission earned from this supplier. */
   commission: number
-  /** The part of it that actually settled a due, and so moved the balance. */
-  commissionCredited: number
-  /** What the supplier has been settled: payment plus commission off the due. */
+  /** What the supplier has been settled: payment plus commission. */
   subtotal: number
   /** Negative: you owe them. Positive: your advance with them. */
   balance: number
@@ -112,21 +107,9 @@ export interface SupplierRow {
 /**
  * One line per supplier.
  *
- * The one place where the figures here part company with the design they came
- * from, and deliberately.
- *
- * The design has "Subtotal = Payment + Commission", which assumes commission
- * comes off what you owe. It does not. The Other Income form requires an
- * account, so every commission the owner records is money that arrived in an
- * account of theirs and the supplier is still owed the whole bill. Adding it
- * to the subtotal would understate the due and the owner would pay the
- * supplier short.
- *
- * So the two are kept apart. `commission` is every taka earned from them, the
- * figure the owner recognises from the Other Income page. `subtotal` is what
- * actually settled the due - payment plus the credited part - and that is what
- * reconciles: opening plus subtotal less total order is the balance beside it,
- * and a reader checking it by hand must find it true.
+ * The row adds up by eye and must: opening plus subtotal less total order is
+ * the balance beside it, and subtotal is payment plus commission. A reader
+ * checking that by hand has to find it true.
  */
 export function supplierRows(input: {
   suppliers: SupplierLike[]
@@ -141,13 +124,11 @@ export function supplierRows(input: {
     const purchases = input.purchases.filter(row => mine(row.supplier_id))
     const items = purchases.flatMap(row => row.purchase_items || [])
     const payments = input.payments.filter(row => mine(row.supplier_id))
-    const credited = incomes.filter(row => mine(row.supplier_id) && isCreditedCommission(row))
-    const cash = incomes.filter(row => mine(row.supplier_id) && isCashCommission(row))
+    const earned = incomes.filter(row => mine(row.supplier_id) && isSupplierCommission(row))
 
     const totalOrder = items.reduce((sum, item) => sum + purchaseItemDeposit(item), 0)
     const payment = payments.reduce((sum, row) => sum + roundTaka(row.amount), 0) + paidOnPurchaseBills(purchases)
-    const sum = (rows: IncomeLike[]) => rows.reduce((total, row) => total + roundTaka(row.amount), 0)
-    const commissionCredited = sum(credited)
+    const commission = earned.reduce((total, row) => total + roundTaka(row.amount), 0)
 
     return {
       supplier,
@@ -157,15 +138,14 @@ export function supplierRows(input: {
       opening: supplierOpeningBalance(supplier),
       totalOrder,
       payment,
-      commission: roundTaka(commissionCredited + sum(cash)),
-      commissionCredited,
-      subtotal: roundTaka(payment + commissionCredited),
+      commission,
+      subtotal: roundTaka(payment + commission),
       balance: supplierBalance({
         supplier,
         items,
         payments,
         purchases,
-        creditedCommission: credited,
+        creditedCommission: earned,
       }),
     }
   })
@@ -212,8 +192,6 @@ export interface BookEntry {
   minus: number
   /** The balance after this line. Negative: you owe. */
   after: number
-  /** Only on commission: whether it was cut from the due or paid in cash. */
-  credited?: boolean
   /**
    * Only on a bill: the SP incentive already taken off it.
    *
@@ -306,18 +284,16 @@ export function supplierBook(input: {
       })
       continue
     }
-    const credited = isCreditedCommission(income)
-    if (!credited && !isCashCommission(income)) continue
+    if (!isSupplierCommission(income)) continue
     moves.push({
       id: `comm-${String(income.id || '')}`,
       kind: 'commission',
       date: dayOf(income.date),
       detail: String(income.account_name || income.notes || ''),
       plus: 0,
-      // Cash commission moves nothing on this account: the money went into an
-      // account of yours, not off the supplier's bill.
-      minus: credited ? amount : 0,
-      credited,
+      // Always off what is owed. Commission is credited to the account held
+      // with the supplier, whichever way that account happens to be standing.
+      minus: amount,
     })
   }
 

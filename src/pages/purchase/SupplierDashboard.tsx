@@ -21,8 +21,7 @@ import { useLang } from '../../context/LanguageContext'
 import { printTable } from '../../lib/printTable'
 import { roundTaka } from '../../lib/utils'
 import {
-  isCashCommission,
-  isCreditedCommission,
+  isSupplierCommission,
   supplierBook,
   supplierRows,
   supplierTotals,
@@ -129,7 +128,7 @@ export default function SupplierDashboard() {
     // Both kinds, which is what the card's own subtitle says it is: cash the
     // supplier paid plus what they cut off a due.
     const commission = incomes
-      .filter(row => inMonth(row.date) && (isCreditedCommission(row) || isCashCommission(row)))
+      .filter(row => inMonth(row.date) && isSupplierCommission(row))
       .reduce((sum, row) => sum + roundTaka(row.amount), 0)
     return { bought, paid, commission }
   }, [purchases, payments, incomes, thisMonth])
@@ -340,17 +339,13 @@ export default function SupplierDashboard() {
         </table>
       </TableScroller>
 
-      {/* Said once, under the table. A red figure and a green one in the same
-          column mean opposite things and the heading cannot say so; and the
-          Commission column does not add into the Subtotal beside it, because
-          commission that arrived as cash settled nothing with the supplier. */}
+      {/* Said once, under the table: a red figure and a green one in the same
+          column mean opposite things, and the heading cannot say so. */}
       {!loading && shown.length > 0 && (
         <p className="mt-3 space-x-2 text-xs text-slate-500">
           <span className="font-semibold text-brand-red">{t('supplier_balOwe')}</span>
           <span>·</span>
           <span className="font-semibold text-brand-green">{t('supplier_balAdv')}</span>
-          <span>·</span>
-          <span>{t('supplier_commNote')}</span>
         </p>
       )}
 
@@ -433,7 +428,7 @@ function SupplierBook({
       .filter(p => mine(p.supplier_id) && inMonth(p.date))
       .reduce((sum: number, p: any) => sum + roundTaka(p.amount), 0)
     const commission = incomes
-      .filter(i => mine(i.supplier_id) && inMonth(i.date) && (isCreditedCommission(i) || isCashCommission(i)))
+      .filter(i => mine(i.supplier_id) && inMonth(i.date) && isSupplierCommission(i))
       .reduce((sum: number, i: any) => sum + roundTaka(i.amount), 0)
 
     return roundTaka(paidOnBills + paidAfter + commission)
@@ -626,9 +621,7 @@ function SupplierBook({
                     {kindLabel[entry.kind]}
                   </span>
                   {entry.kind === 'commission' && (
-                    <span className="ml-2 text-xs text-slate-500">
-                      {entry.credited ? t('supplier_commAdj') : t('supplier_commCash')}
-                    </span>
+                    <span className="ml-2 text-xs text-slate-500">{t('supplier_commAdj')}</span>
                   )}
                   {/* The incentive is already off the figure beside it, so the
                       bill reads 98,000 rather than 100,000. Said here because
