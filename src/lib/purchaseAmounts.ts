@@ -104,11 +104,26 @@ export function supplierBalance(input: {
    * compile error. There is no answer without it, so the type says so.
    */
   purchases: { paid_amount?: unknown }[]
+  /**
+   * Commission the supplier settled by CUTTING YOUR DUE rather than by paying
+   * you - other_incomes rows for this supplier with no account against them.
+   *
+   * It belongs on the paid side because that is what it does: the supplier
+   * reduced what you owe, which clears the bill exactly as a payment would.
+   * Commission they paid you in cash does NOT belong here - the money went
+   * into an account and the due is untouched - and those rows carry an
+   * account_id, which is how the caller tells them apart.
+   *
+   * Optional, so every caller that has no commission to pass keeps the
+   * balance it had.
+   */
+  creditedCommission?: { amount?: unknown }[]
 }): number {
   const opening = supplierOpeningBalance(input.supplier)
   const paidLater = input.payments.reduce((sum, payment) => sum + roundTaka(payment.amount), 0)
+  const credited = (input.creditedCommission || []).reduce((sum, row) => sum + roundTaka(row.amount), 0)
   const owed = input.items.reduce((sum, item) => sum + purchaseItemDeposit(item), 0)
-  return opening + paidLater + paidOnPurchaseBills(input.purchases) - owed
+  return opening + paidLater + credited + paidOnPurchaseBills(input.purchases) - owed
 }
 
 /**

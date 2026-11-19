@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest'
+import {
+  isCashCommission,
+  isCreditedCommission,
+  isReturn,
+  supplierBook,
+  supplierRows,
+  supplierTotals,
+} from './supplierBook'
+
+const sup = (over: Record<string, unknown> = {}) => ({ id: 'sup-a', name: 'Hatim Furniture', phone: '01711', ...over })
+const bill = (over: Record<string, unknown> = {}) => ({
+  supplier_id: 'sup-a', date: '2026-03-10', si_no: 'PO-1', paid_amount: 0,
+  purchase_items: [{ total_amount: 100_000, sp_amount: 0 }], ...over,
+})
+
+describe('telling the three kinds of supplier income apart', () => {
+  /**
+   * The distinction the whole module turns on. Commission cut off a due and
+   * commission paid in cash are not the same money: the first settles the bill,
+   * the second lands in an account and leaves the bill where it was.
+   */
+  it('reads no account as cut from the due', () => {
+    expect(isCreditedCommission({ income_type: 'supplier', amount: 1, account_id: null })).toBe(true)
+    expect(isCreditedCommission({ income_type: 'supplier', amount: 1, account_id: 'acc-1' })).toBe(false)
+  })
+
+  it('reads an account as paid in cash', () => {
+    expect(isCashCommission({ income_type: 'supplier', amount: 1, account_id: 'acc-1' })).toBe(true)
+    expect(isCashCommission({ income_type: 'supplier', amount: 1, account_id: null })).toBe(false)
+  })
+
+  it('keeps a damage refund out of both', () => {
+    // Goods sent back is its own thing. Counting it as commission would make
+    // the Commission column include breakages.
+    const refund = { income_type: 'supplier', amount: 1, account_id: null, damage_entry_id: 'dmg-1' }
+    expect(isReturn(refund)).toBe(true)
+    expect(isCreditedCommission(refund)).toBe(false)
+    expect(isCashCommission(refund)).toBe(false)
+  })
+
+  it('ignores income that is not from a supplier at all', () => {
+    // The Loan module books profit received as Other Income with type "other".
+    expect(isCreditedCommission({ income_type: 'other', amount: 1, account_id: null })).toBe(false)
+    expect(isCashCommission({ income_type: 'other', amount: 1, account_id: 'acc-1' })).toBe(false)
+  })
+})
+
+describe('supplierRows', () => {
+  it('owes the whole bill when nothing has been settled', () => {
+    const [row] = supplierRows({ suppliers: [sup()], purchases: [bill()], payments: [] })
+    expect(row.totalOrder).toBe(100_000)
+    expect(row.subtotal).toBe(0)
+    expect(row.balance).toBe(-100_000)
+  })
+
+  /**
+   * The row has to add up by eye: opening plus subtotal less total order is the
+   * balance beside it. A reader checking that by hand must find it true.
+   */
+  it('adds payment and credited commission into one subtotal that reconciles', () => {
+    const [row] = supplierRows({
+      suppliers: [sup()],
+      purchases: [bill()],
+      payments: [{ supplier_id: 'sup-a', amount: 60_000 }],
+      incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: null }],
+    })
+    expect(row.payment).toBe(60_000)
+    expect(row.commission).toBe(12_000)
+    expect(row.subtotal).toBe(72_000)
+    expect(row.balance).toBe(-28_000)
+    expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
+  })
+
+  it('leaves cash commission out of the subtotal, because it settled nothing', () => {
+    const [row] = supplierRows({
+      suppliers: [sup()],
+      purchases: [bill()],
+      payments: [],
+      incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: 'acc-1' }],
+    })
+    expect(row.commission).toBe(0)
+    expect(row.balance).toBe(-100_000)
+    expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
+  })
+
+  it('counts money handed over on the bill itself as payment', () => {
+    // The two channels do not overlap: entering a bill writes paid_amount and
+    // no payment row, so counting only the rows misses the rest.
+    const [row] = supplierRows({
+      suppliers: [sup()],
+      purchases: [bill({ paid_amount: 40_000 })],
+      payments: [{ supplier_id: 'sup-a', amount: 10_000 }],
+    })
+    expect(row.payment).toBe(50_000)
+    expect(row.balance).toBe(-50_000)
+  })
+
+  it('starts from the opening position, in both directions', () => {
+    const owed = supplierRows({ suppliers: [sup({ opening_due: 20_000, due_type: 'dena' })], purchases: [], payments: [] })[0]
+    const held = supplierRows({ suppliers: [sup({ opening_due: 20_000, due_type: 'pawna' })], purchases: [], payments: [] })[0]
+    expect(owed.balance).toBe(-20_000)
+    expect(held.balance).toBe(20_000)
+  })
+
+  it('keeps one supplier out of another supplier’s account', () => {
+    const rows = supplierRows({
+      suppliers: [sup(), sup({ id: 'sup-b', name: 'New Cane' })],
+      purchases: [bill(), bill({ supplier_id: 'sup-b', si_no: 'PO-2' })],
+      payments: [{ supplier_id: 'sup-b', amount: 100_000 }],
+    })
+    expect(rows[0].balance).toBe(-100_000)
+    expect(rows[1].balance).toBe(0)
+  })
+})
+
+describe('supplierTotals', () => {
+  it('keeps what you owe and what they hold apart', () => {
+    // Netting them would say a business that owes six suppliers and is owed by
+    // one is the same as a business that owes nobody.
+    const rows = supplierRows({
+      suppliers: [sup(), sup({ id: 'sup-b' })],
+      purchases: [bill()],
+      payments: [{ supplier_id: 'sup-b', amount: 30_000 }],
+    })
+    const totals = supplierTotals(rows)
+    expect(totals.owe).toBe(100_000)
+    expect(totals.oweCount).toBe(1)
+    expect(totals.advance).toBe(30_000)
+    expect(totals.advanceCount).toBe(1)
+  })
+
+  it('counts a settled supplier on neither side', () => {
+    const rows = supplierRows({ suppliers: [sup()], purchases: [], payments: [] })
+    expect(supplierTotals(rows)).toEqual({ owe: 0, oweCount: 0, advance: 0, advanceCount: 0 })
+  })
+})
+
+describe('supplierBook', () => {
+  const incomes = [
+    { id: 'i1', supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: null, date: '2026-03-20' },
+    { id: 'i2', supplier_id: 'sup-a', income_type: 'supplier', amount: 5_000, account_id: 'acc-1', date: '2026-03-25' },
+  ]
+
+  it('opens with the opening balance, before anything else', () => {
+    const book = supplierBook({ supplier: sup({ opening_due: 20_000, due_type: 'dena' }), purchases: [], payments: [] })
+    expect(book[0].kind).toBe('opening')
+    expect(book[0].after).toBe(-20_000)
+  })
+
+  /**
+   * What makes the book checkable: the last balance in it has to be the same
+   * number the Suppliers page shows for that supplier. If those two ever
+   * disagree, one of them is lying and the owner has no way to tell which.
+   */
+  it('ends on the same balance the list shows', () => {
+    const supplier = sup({ opening_due: 20_000, due_type: 'dena' })
+    const purchases = [bill({ paid_amount: 30_000 })]
+    const payments = [{ id: 'p1', supplier_id: 'sup-a', amount: 25_000, date: '2026-03-15' }]
+
+    const book = supplierBook({ supplier, purchases, payments, incomes })
+    const [row] = supplierRows({ suppliers: [supplier], purchases, payments, incomes })
+
+    expect(book[book.length - 1].after).toBe(row.balance)
+  })
+
+  it('puts the bill and the money handed over on it as two lines', () => {
+    // One act of ordering, one act of paying. A bill shown net of what was
+    // paid on it would not match the invoice the supplier holds.
+    const book = supplierBook({ supplier: sup(), purchases: [bill({ paid_amount: 30_000 })], payments: [] })
+    const kinds = book.map(entry => entry.kind)
+    expect(kinds).toEqual(['opening', 'bill', 'payment'])
+    expect(book[1].plus).toBe(100_000)
+    expect(book[2].minus).toBe(30_000)
+  })
+
+  it('shows cash commission without moving the balance', () => {
+    // It is money the supplier paid you, not money off the bill. Leaving it
+    // out would be worse: the owner would look for it and not find it.
+    const book = supplierBook({ supplier: sup(), purchases: [], payments: [], incomes: [incomes[1]] })
+    const cash = book.find(entry => entry.kind === 'commission')
+    expect(cash?.credited).toBe(false)
+    expect(cash?.minus).toBe(0)
+    expect(cash?.after).toBe(0)
+  })
+
+  it('takes credited commission off what you owe', () => {
+    const book = supplierBook({ supplier: sup(), purchases: [bill()], payments: [], incomes: [incomes[0]] })
+    const credited = book.find(entry => entry.kind === 'commission')
+    expect(credited?.credited).toBe(true)
+    expect(credited?.minus).toBe(12_000)
+    expect(book[book.length - 1].after).toBe(-88_000)
+  })
+
+  it('takes goods returned off what you owe, as their own kind', () => {
+    const book = supplierBook({
+      supplier: sup(), purchases: [bill()], payments: [],
+      incomes: [{ id: 'r1', supplier_id: 'sup-a', income_type: 'supplier', amount: 9_000, account_id: null, damage_entry_id: 'd1', date: '2026-03-18' }],
+    })
+    const ret = book.find(entry => entry.kind === 'return')
+    expect(ret?.minus).toBe(9_000)
+    expect(book[book.length - 1].after).toBe(-91_000)
+  })
+
+  it('runs oldest first, whatever order the rows arrived in', () => {
+    const book = supplierBook({
+      supplier: sup(),
+      purchases: [bill({ date: '2026-05-01', si_no: 'PO-9' })],
+      payments: [{ id: 'p1', supplier_id: 'sup-a', amount: 1_000, date: '2026-01-05' }],
+    })
+    const dates = book.slice(1).map(entry => entry.date)
+    expect(dates).toEqual([...dates].sort())
+  })
+
+  it('shows another supplier nothing of this one', () => {
+    const book = supplierBook({
+      supplier: sup({ id: 'sup-b' }),
+      purchases: [bill()],
+      payments: [{ id: 'p1', supplier_id: 'sup-a', amount: 1_000, date: '2026-01-05' }],
+      incomes,
+    })
+    expect(book).toHaveLength(1)
+    expect(book[0].kind).toBe('opening')
+  })
+})

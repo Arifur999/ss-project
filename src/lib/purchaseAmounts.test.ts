@@ -336,3 +336,40 @@ describe('supplierPositionBefore', () => {
     expect(position.previous_bill).toBe(8_500)
   })
 })
+
+describe('supplierBalance with credited commission', () => {
+  const items = [{ total_amount: 100_000, sp_amount: 0 }]
+
+  /**
+   * Commission the supplier settles by cutting your due clears the bill exactly
+   * as a payment does - that is what "cut from due" means. Commission they pay
+   * you in cash does not: the money lands in an account and the due is
+   * untouched. The caller tells them apart by whether the row has an account.
+   */
+  it('clears the due like a payment', () => {
+    const base = supplierBalance({ supplier: {}, items, payments: [], purchases: [] })
+    const withCredit = supplierBalance({
+      supplier: {}, items, payments: [], purchases: [],
+      creditedCommission: [{ amount: 12_000 }],
+    })
+    expect(base).toBe(-100_000)
+    expect(withCredit).toBe(-88_000)
+  })
+
+  it('adds up alongside payments rather than replacing them', () => {
+    expect(supplierBalance({
+      supplier: {}, items, purchases: [],
+      payments: [{ amount: 30_000 }],
+      creditedCommission: [{ amount: 12_000 }, { amount: 8_000 }],
+    })).toBe(-50_000)
+  })
+
+  it('leaves every existing caller exactly where it was', () => {
+    // The argument is optional on purpose: a page with no commission to pass
+    // must get the balance it got before this existed.
+    const without = supplierBalance({ supplier: {}, items, payments: [{ amount: 30_000 }], purchases: [] })
+    const empty = supplierBalance({ supplier: {}, items, payments: [{ amount: 30_000 }], purchases: [], creditedCommission: [] })
+    expect(without).toBe(empty)
+    expect(without).toBe(-70_000)
+  })
+})
