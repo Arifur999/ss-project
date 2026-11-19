@@ -151,6 +151,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { name: 'page:supplier.dashboard', label: 'Dashboard' },
       { name: 'page:supplier.report', label: 'Report' },
       { name: 'page:supplier.payments', label: 'Transaction' },
+      { name: 'page:supplier.ledger', label: 'Ledger' },
       { name: 'page:supplier.other-income', label: 'Others Income' },
       { name: 'page:supplier.list', label: 'Suppliers List' },
     ],
@@ -310,7 +311,7 @@ export const PERMISSION_TEMPLATES: Record<string, string[]> = {
     'page:inventory.stock',
     'page:purchase.orders', 'page:purchase.drafts', 'page:purchase.ledger', 'page:purchase.received', 'page:purchase.history',
     'page:damage.dashboard', 'page:damage.entries', 'page:damage.receive', 'page:damage.transactions',
-    'page:supplier.dashboard', 'page:supplier.report', 'page:supplier.list',
+    'page:supplier.dashboard', 'page:supplier.report', 'page:supplier.list', 'page:supplier.ledger',
     'act:products.delete',
   ],
   accountant: [
@@ -387,6 +388,7 @@ export const ROUTE_ACCESS: Record<string, Access> = {
   '/purchase/supplier-report': 'page:supplier.report',
   '/purchase/payments': 'page:supplier.payments',
   '/purchase/other-income': 'page:supplier.other-income',
+  '/purchase/supplier-ledger': 'page:supplier.ledger',
   '/purchase/suppliers-list': 'page:supplier.list',
 
   '/purchase/orders': 'page:purchase.orders',

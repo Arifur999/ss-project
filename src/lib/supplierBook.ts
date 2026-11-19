@@ -339,3 +339,67 @@ export function supplierBook(input: {
 
   return book
 }
+
+export interface SupplierLedger {
+  /** Where the account stood the day before the range opened. */
+  broughtForward: number
+  /** The lines inside the range, with their running balance from the book. */
+  entries: BookEntry[]
+  /** Bills inside the range. */
+  totalPlus: number
+  /** Payments, commission and returns inside the range. */
+  totalMinus: number
+  /** Where the account stands at the end of the range. */
+  closing: number
+}
+
+/**
+ * One supplier's account over a stretch of dates.
+ *
+ * The same book, sliced - and the slice is the whole point. A ledger that
+ * simply hid the earlier lines would open at a balance of zero and every
+ * figure after it would be wrong, so what happened before the range is carried
+ * in as one "brought forward" line. That line plus the movement inside the
+ * range equals the closing balance, which is what makes the page checkable.
+ *
+ * An empty `from` means from the beginning, and an empty `to` means up to now,
+ * so the unfiltered ledger is the whole book with a brought-forward of the
+ * opening balance.
+ */
+export function supplierLedger(input: {
+  supplier: SupplierLike
+  purchases: PurchaseLike[]
+  payments: PaymentLike[]
+  incomes?: IncomeLike[]
+  from?: string
+  to?: string
+}): SupplierLedger {
+  const book = supplierBook(input)
+  const from = String(input.from || '')
+  const to = String(input.to || '')
+
+  // The opening line carries no date, so it belongs to whatever comes before
+  // the range rather than inside it.
+  const before = (entry: BookEntry) => entry.kind === 'opening' || (!!from && entry.date < from)
+  const inside = (entry: BookEntry) =>
+    entry.kind !== 'opening' && (!from || entry.date >= from) && (!to || entry.date <= to)
+
+  const earlier = book.filter(before)
+  const entries = book.filter(inside)
+
+  // Read off the running balance of the last line before the range rather than
+  // re-added from its parts: the book has already done that arithmetic, and two
+  // routes to one number is two chances to disagree.
+  const broughtForward = earlier.length > 0 ? earlier[earlier.length - 1].after : 0
+
+  const totalPlus = roundTaka(entries.reduce((sum, entry) => sum + entry.plus, 0))
+  const totalMinus = roundTaka(entries.reduce((sum, entry) => sum + entry.minus, 0))
+
+  return {
+    broughtForward,
+    entries,
+    totalPlus,
+    totalMinus,
+    closing: roundTaka(broughtForward - totalPlus + totalMinus),
+  }
+}

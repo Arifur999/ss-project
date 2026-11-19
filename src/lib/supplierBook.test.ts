@@ -4,6 +4,7 @@ import {
   isCreditedCommission,
   isReturn,
   supplierBook,
+  supplierLedger,
   supplierRows,
   supplierTotals,
 } from './supplierBook'
@@ -270,5 +271,78 @@ describe('supplierBook', () => {
     })
     expect(book).toHaveLength(1)
     expect(book[0].kind).toBe('opening')
+  })
+})
+
+describe('supplierLedger', () => {
+  const supplier = { id: 'sup-a', name: 'Hatim Furniture', opening_due: 20_000, due_type: 'dena' }
+  const purchases = [
+    bill({ date: '2026-02-10', si_no: 'PO-1', purchase_items: [{ total_amount: 100_000, sp_amount: 0 }] }),
+    bill({ date: '2026-05-10', si_no: 'PO-2', purchase_items: [{ total_amount: 60_000, sp_amount: 0 }] }),
+  ]
+  const payments = [
+    { id: 'p1', supplier_id: 'sup-a', amount: 30_000, date: '2026-02-20' },
+    { id: 'p2', supplier_id: 'sup-a', amount: 40_000, date: '2026-05-20' },
+  ]
+
+  it('carries what happened before the range in as one line', () => {
+    // Hiding the earlier lines instead would open the ledger at zero and make
+    // every figure after it wrong.
+    const led = supplierLedger({ supplier, purchases, payments, from: '2026-05-01', to: '2026-05-31' })
+    expect(led.broughtForward).toBe(-90_000)
+    expect(led.entries).toHaveLength(2)
+  })
+
+  /**
+   * What makes the page checkable by hand: brought forward, plus the movement
+   * shown, equals the closing balance printed under it.
+   */
+  it('closes on brought forward plus the movement inside the range', () => {
+    const led = supplierLedger({ supplier, purchases, payments, from: '2026-05-01', to: '2026-05-31' })
+    expect(led.totalPlus).toBe(60_000)
+    expect(led.totalMinus).toBe(40_000)
+    expect(led.closing).toBe(-110_000)
+    expect(led.broughtForward - led.totalPlus + led.totalMinus).toBe(led.closing)
+  })
+
+  it('without dates is the whole book, opening and all', () => {
+    const led = supplierLedger({ supplier, purchases, payments })
+    const book = supplierBook({ supplier, purchases, payments })
+    expect(led.broughtForward).toBe(-20_000)
+    expect(led.entries).toHaveLength(book.length - 1)
+    expect(led.closing).toBe(book[book.length - 1].after)
+  })
+
+  it('takes a from with no to as everything since', () => {
+    const led = supplierLedger({ supplier, purchases, payments, from: '2026-05-01' })
+    expect(led.entries).toHaveLength(2)
+    expect(led.closing).toBe(-110_000)
+  })
+
+  it('takes a to with no from as everything up to it', () => {
+    const led = supplierLedger({ supplier, purchases, payments, to: '2026-02-28' })
+    expect(led.broughtForward).toBe(-20_000)
+    expect(led.entries).toHaveLength(2)
+    expect(led.closing).toBe(-90_000)
+  })
+
+  it('includes both ends of the range', () => {
+    const led = supplierLedger({ supplier, purchases, payments, from: '2026-02-10', to: '2026-02-20' })
+    expect(led.entries.map(entry => entry.date)).toEqual(['2026-02-10', '2026-02-20'])
+  })
+
+  it('reports a range with nothing in it as no movement, not as empty', () => {
+    // The brought-forward still has to be right: the owner needs to see that
+    // the account stood somewhere and nothing happened, not a blank page.
+    const led = supplierLedger({ supplier, purchases, payments, from: '2026-03-01', to: '2026-03-31' })
+    expect(led.entries).toHaveLength(0)
+    expect(led.broughtForward).toBe(-90_000)
+    expect(led.closing).toBe(-90_000)
+  })
+
+  it('shows one supplier nothing of another', () => {
+    const led = supplierLedger({ supplier: { id: 'sup-b' }, purchases, payments })
+    expect(led.entries).toHaveLength(0)
+    expect(led.closing).toBe(0)
   })
 })

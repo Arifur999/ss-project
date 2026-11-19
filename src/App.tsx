@@ -66,6 +66,7 @@ const Settings = lazyWithReload(() => import('./pages/Settings'))
 const ShareholderList = lazyWithReload(() => import('./pages/transactions/ShareholderList'))
 const Wallet = lazyWithReload(() => import('./pages/balance/Wallet'))
 const SupplierList = lazyWithReload(() => import('./pages/purchase/SupplierList'))
+const SupplierLedger = lazyWithReload(() => import('./pages/purchase/SupplierLedger'))
 const MonthlyTarget = lazyWithReload(() => import('./pages/reports/MonthlyTarget'))
 const PurchaseTarget = lazyWithReload(() => import('./pages/reports/PurchaseTarget'))
 const CurrentPlan = lazyWithReload(() => import('./pages/CurrentPlan'))
@@ -283,6 +284,7 @@ function AppRoutes() {
         <Route path="/transactions/shareholders" element={<ShareholderList />} />
         <Route path="/balance/wallet" element={<Wallet />} />
         <Route path="/purchase/suppliers-list" element={<SupplierList />} />
+        <Route path="/purchase/supplier-ledger" element={<SupplierLedger />} />
         <Route path="/reports/monthly-target" element={<MonthlyTarget />} />
         <Route path="/reports/purchase-target" element={<PurchaseTarget />} />
         <Route path="/current-plan" element={<CurrentPlan />} />

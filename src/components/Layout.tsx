@@ -121,6 +121,7 @@ export default function Layout() {
         { key: 'suppDash', label: t('nav_dashboard', 'Dashboard'), icon: <Building2 size={16} />, path: '/purchase/suppliers' },
           { key: 'supplierReport', label: t('nav_supplierReport', 'Report'), icon: <BarChart3 size={16} />, path: '/purchase/supplier-report' },
         { key: 'purchPayments', label: t('nav_transaction', 'Transaction'), icon: <CreditCard size={16} />, path: '/purchase/payments' },
+        { key: 'supplierLedger', label: t('nav_supplierLedger', 'Ledger'), icon: <FileText size={16} />, path: '/purchase/supplier-ledger' },
         { key: 'otherIncome', label: t('nav_otherIncome', 'Others Income'), icon: <FileText size={16} />, path: '/purchase/other-income' },
         { key: 'supplierList', label: t('settings_supplierList', 'Suppliers list'), icon: <Truck size={16} />, path: '/purchase/suppliers-list' },
       ],
