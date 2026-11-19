@@ -43,12 +43,15 @@ const emptyForm = {
   source_name: '',
   amount: 0,
   account_id: '',
+  // True when the supplier settled this by cutting a due rather than
+  // handing money over, which is a row with no account against it.
+  credited: false,
   notes: '',
 }
 
 export default function OtherIncome() {
   const { user } = useAuth()
-  const { formatCurr } = useLang()
+  const { t, formatCurr } = useLang()
   const [rows, setRows] = useState<OtherIncomeRow[]>([])
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [accounts, setAccounts] = useState<any[]>([])
@@ -125,13 +128,14 @@ export default function OtherIncome() {
       source_name: item.source_name || '',
       amount: Number(item.amount || 0),
       account_id: item.account_id || '',
+      credited: item.income_type === 'supplier' && !item.account_id,
       notes: item.notes || '',
     })
     setShowModal(true)
   }
 
   async function save() {
-    if (!form.date || !form.account_id || !form.amount || form.amount <= 0) {
+    if (!form.date || (!form.credited && !form.account_id) || !form.amount || form.amount <= 0) {
       toast.error('Please fill all required fields')
       return
     }
@@ -153,8 +157,8 @@ export default function OtherIncome() {
       supplier_name: form.income_type === 'supplier' ? supplier?.name || '' : '',
       source_name: form.income_type === 'other' ? form.source_name.trim() : '',
       amount: form.amount,
-      account_id: form.account_id,
-      account_name: account?.name || '',
+      account_id: form.credited ? null : form.account_id,
+      account_name: form.credited ? '' : (account?.name || ''),
       notes: form.notes,
     }
 
@@ -323,7 +327,7 @@ export default function OtherIncome() {
                   </td>
                   <td className="px-4 py-3 font-semibold text-slate-700">{item.income_type === 'supplier' ? item.supplier_name : item.source_name}</td>
                   <td className="px-4 py-3 text-right font-bold text-brand-green">{formatCurr(Number(item.amount || 0))}</td>
-                  <td className="px-4 py-3 text-slate-500">{item.account_name}</td>
+                  <td className="px-4 py-3 text-slate-500">{item.account_name || (item.income_type === 'supplier' && !item.account_id ? <span className="text-xs text-slate-400">{t('supplier_commAdj')}</span> : <NoValue />)}</td>
                   <td className="px-4 py-3 text-slate-400">{item.notes || <NoValue />}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-center gap-2">
@@ -375,11 +379,23 @@ export default function OtherIncome() {
               <input id="other-income-f5" type="number" min="0" className="input" value={form.amount || ''} onChange={e => setForm({ ...form, amount: Number(e.target.value) })} placeholder="Enter amount" />
             </div>
             <div className="md:col-span-2">
-              <label className="label" htmlFor="other-income-f6">Receiving Account <span className="text-brand-red">*</span></label>
-              <select id="other-income-f6" className="input" value={form.account_id} onChange={e => setForm({ ...form, account_id: e.target.value })}>
-                <option value="">Select Account</option>
-                {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
-              </select>
+              {/* Hidden for a credited commission, because there is no account
+                  to name: the supplier reduced what was owed and no money
+                  moved. Shown with an explanation rather than simply absent,
+                  so the missing field does not read as a bug. */}
+              {form.credited ? (
+                <div className="rounded-lg bg-neutral-50 p-3 text-xs text-slate-600">
+                  {t('supplier_commNote')}
+                </div>
+              ) : (
+                <>
+                  <label className="label" htmlFor="other-income-f6">Receiving Account <span className="text-brand-red">*</span></label>
+                  <select id="other-income-f6" className="input" value={form.account_id} onChange={e => setForm({ ...form, account_id: e.target.value })}>
+                    <option value="">Select Account</option>
+                    {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
+                  </select>
+                </>
+              )}
             </div>
             <div className="md:col-span-2">
               <label className="label" htmlFor="other-income-f7">Notes</label>
