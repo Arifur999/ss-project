@@ -191,6 +191,15 @@ export interface BookEntry {
   after: number
   /** Only on commission: whether it was cut from the due or paid in cash. */
   credited?: boolean
+  /**
+   * Only on a bill: the SP incentive already taken off it.
+   *
+   * `plus` is what the supplier is owed, which is the bill less this. The
+   * figure is carried anyway so the book can say where the difference went -
+   * otherwise a bill entered at 100,000 with a 2,000 incentive shows up as
+   * 98,000 and nothing on the page accounts for the missing 2,000.
+   */
+  discount?: number
 }
 
 /** The day part of a stored date, compared as a string so no timezone shifts it. */
@@ -220,7 +229,9 @@ export function supplierBook(input: {
   const moves: Omit<BookEntry, 'after'>[] = []
 
   for (const purchase of input.purchases.filter(row => mine(row.supplier_id))) {
-    const owed = (purchase.purchase_items || []).reduce((sum, item) => sum + purchaseItemDeposit(item), 0)
+    const items = purchase.purchase_items || []
+    const owed = items.reduce((sum, item) => sum + purchaseItemDeposit(item), 0)
+    const discount = roundTaka(items.reduce((sum, item) => sum + roundTaka(item.sp_amount), 0))
     if (owed > 0) {
       moves.push({
         id: `bill-${String(purchase.si_no || '')}-${dayOf(purchase.date)}`,
@@ -229,6 +240,7 @@ export function supplierBook(input: {
         detail: String(purchase.si_no || ''),
         plus: owed,
         minus: 0,
+        discount,
       })
     }
     // What was handed over when the bill was entered. A separate line because

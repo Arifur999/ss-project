@@ -174,6 +174,25 @@ describe('supplierBook', () => {
     expect(book[2].minus).toBe(30_000)
   })
 
+  /**
+   * The bill carries the SP incentive that was taken off it.
+   *
+   * The old Suppliers page had a Special discount column of its own; the new
+   * one does not, so without this the money would vanish from the screen: a
+   * bill entered at 100,000 with a 2,000 incentive appears as 98,000 owed and
+   * nothing anywhere would account for the difference.
+   */
+  it('carries the incentive taken off a bill, so the difference is accounted for', () => {
+    const book = supplierBook({
+      supplier: sup(),
+      purchases: [bill({ purchase_items: [{ total_amount: 100_000, sp_amount: 2_000 }] })],
+      payments: [],
+    })
+    const line = book.find(entry => entry.kind === 'bill')
+    expect(line?.plus).toBe(98_000)
+    expect(line?.discount).toBe(2_000)
+  })
+
   it('shows cash commission without moving the balance', () => {
     // It is money the supplier paid you, not money off the bill. Leaving it
     // out would be worse: the owner would look for it and not find it.
