@@ -4,6 +4,8 @@ import {
   ArrowLeftIcon as ArrowLeft,
   BookOpenIcon as BookOpen,
   XIcon as X,
+  PlusIcon as Plus,
+  PrinterIcon as Printer,
 } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -23,6 +25,8 @@ import {
   type SupplierRow,
 } from '../../lib/supplierBook'
 import { roundTaka } from '../../lib/utils'
+import { printTable } from '../../lib/printTable'
+import SupplierTxModal, { type TxFormKind } from '../../components/SupplierTxModal'
 
 type Filter = 'all' | 'owe' | 'advance'
 type Sort = 'high' | 'low'
@@ -47,19 +51,22 @@ export default function SupplierDashboard() {
   const [payments, setPayments] = useState<any[]>([])
   const [incomes, setIncomes] = useState<any[]>([])
   const [targets, setTargets] = useState<any[]>([])
+  const [accounts, setAccounts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<Sort>('high')
   const [openId, setOpenId] = useState<string | null>(null)
+  // Which kind the book's button asked for, so the modal opens on it.
+  const [txKind, setTxKind] = useState<TxFormKind | null>(null)
 
   useEffect(() => { void loadData() }, [])
 
   async function loadData() {
     try {
       setLoading(true)
-      const [supRes, poRes, payRes, incRes, tgtRes] = await Promise.all([
+      const [supRes, poRes, payRes, incRes, tgtRes, accRes] = await Promise.all([
         supabase.from('suppliers').select('*').eq('is_active', true),
         supabase.from('purchases').select('id, si_no, date, supplier_id, paid_amount, purchase_items(*)'),
         supabase.from('supplier_payments').select('id, supplier_id, amount, date, account_name, notes'),
@@ -67,6 +74,7 @@ export default function SupplierDashboard() {
         // lib/supplierBook, not by the query.
         supabase.from('other_incomes').select('id, supplier_id, income_type, amount, date, account_id, account_name, notes, damage_entry_id'),
         supabase.from('purchase_targets').select('*'),
+        supabase.from('accounts').select('id, name').eq('is_active', true).order('sort_order'),
       ])
       if (supRes.error) throw supRes.error
       if (poRes.error) throw poRes.error
@@ -79,6 +87,7 @@ export default function SupplierDashboard() {
       // what is owed, only the commission column and the target line go quiet.
       setIncomes(incRes.data || [])
       setTargets(tgtRes.data || [])
+      setAccounts(accRes.data || [])
     } catch (error: any) {
       toast.error(error?.message || 'Could not load suppliers')
     } finally {
@@ -128,23 +137,49 @@ export default function SupplierDashboard() {
 
   const openRow = openId ? rows.find(row => row.id === openId) : undefined
 
+  // The modal is rendered next to whichever view is showing, so a payment
+  // entered from inside one supplier's book lands back in that book.
+  const txModal = (
+    <SupplierTxModal
+      isOpen={txKind !== null}
+      onClose={() => setTxKind(null)}
+      onSaved={loadData}
+      suppliers={suppliers}
+      accounts={accounts}
+      defaultKind={txKind || 'payment'}
+      defaultSupplierId={openId || ''}
+    />
+  )
+
   if (openRow) {
     return (
-      <SupplierBook
-        row={openRow}
-        purchases={purchases}
-        payments={payments}
-        incomes={incomes}
-        targets={targets}
-        monthKey={thisMonth}
-        onBack={() => setOpenId(null)}
-      />
+      <>
+        <SupplierBook
+          row={openRow}
+          purchases={purchases}
+          payments={payments}
+          incomes={incomes}
+          targets={targets}
+          monthKey={thisMonth}
+          onBack={() => setOpenId(null)}
+          onAddTx={setTxKind}
+        />
+        {txModal}
+      </>
     )
   }
 
   return (
     <div className="p-4 sm:p-6">
-      <PageHeader title={t('supplier_spTitle')} subtitle={t('supplier_spSub')} />
+      <PageHeader
+        title={t('supplier_spTitle')}
+        subtitle={t('supplier_spSub')}
+        actions={
+          <button type="button" onClick={() => setTxKind('payment')} className="btn-primary h-10">
+            <Plus size={16} /> {t('supplier_addTx')}
+          </button>
+        }
+      />
 
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
@@ -282,6 +317,8 @@ export default function SupplierDashboard() {
           <span>{t('supplier_commNote')}</span>
         </p>
       )}
+
+      {txModal}
     </div>
   )
 }
@@ -316,7 +353,7 @@ function Kpi({ label, value, sub, tone }: { label: string; value: string; sub: s
  * that holds the two together, because if they ever disagree the owner has no
  * way to tell which one is lying.
  */
-function SupplierBook({ row, purchases, payments, incomes, targets, monthKey, onBack }: {
+function SupplierBook({ row, purchases, payments, incomes, targets, monthKey, onBack, onAddTx }: {
   row: SupplierRow
   purchases: any[]
   payments: any[]
@@ -324,6 +361,8 @@ function SupplierBook({ row, purchases, payments, incomes, targets, monthKey, on
   targets: any[]
   monthKey: string
   onBack: () => void
+  /** Opens the shared entry form on the kind pressed, for this supplier. */
+  onAddTx: (kind: TxFormKind) => void
 }) {
   const { t, formatCurr, formatDateShort } = useLang()
 
@@ -361,13 +400,52 @@ function SupplierBook({ row, purchases, payments, incomes, targets, monthKey, on
     return: t('supplier_kReturn'),
   }
 
+  /** The book as the supplier would be handed it, balance column and all. */
+  function printStatement() {
+    printTable({
+      title: row.name,
+      subtitle: t('supplier_bookTitle'),
+      columns: [
+        { label: t('common_date') },
+        { label: t('supplier_colDesc') },
+        { label: t('supplier_colBill'), align: 'right' },
+        { label: t('supplier_colPaidCut'), align: 'right' },
+        { label: t('supplier_colAfter'), align: 'right' },
+      ],
+      rows: book.map(entry => [
+        entry.date ? formatDateShort(entry.date) : '',
+        `${kindLabel[entry.kind]}${entry.detail ? ` · ${entry.detail}` : ''}`,
+        entry.plus ? formatCurr(entry.plus) : '',
+        entry.minus ? formatCurr(entry.minus) : '',
+        formatCurr(entry.after),
+      ]),
+      totalRow: ['', t('supplier_colAvail'), '', '', formatCurr(row.balance)],
+    })
+  }
+
   return (
     <div className="p-4 sm:p-6">
       <button type="button" onClick={onBack} className="btn-secondary mb-4 h-9 !px-3 text-sm">
         <ArrowLeft size={15} /> {t('supplier_backAll')}
       </button>
 
-      <PageHeader title={row.name} subtitle={t('supplier_bookSub')} />
+      <PageHeader
+        title={row.name}
+        subtitle={row.phone || t('supplier_bookSub')}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => onAddTx('payment')} className="btn-primary h-10">
+              {t('supplier_giveMoney')}
+            </button>
+            <button type="button" onClick={() => onAddTx('commission')} className="btn-secondary h-10">
+              {t('supplier_addComm')}
+            </button>
+            <button type="button" onClick={printStatement} className="btn-secondary h-10">
+              <Printer size={15} /> {t('supplier_printStmt')}
+            </button>
+          </div>
+        }
+      />
 
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Kpi

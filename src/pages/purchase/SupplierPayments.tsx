@@ -8,16 +8,14 @@ import {
 } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
-import Modal from '../../components/Modal'
 import { confirmAction } from '../../components/ConfirmDialog'
 import SearchableSelect from '../../components/SearchableSelect'
+import SupplierTxModal, { type TxEditTarget } from '../../components/SupplierTxModal'
 import TableSkeleton from '../../components/TableSkeleton'
 import TableScroller from '../../components/TableScroller'
 import PeriodFilter from '../../components/PeriodFilter'
 import { NoValue, ZeroAmount } from '../../components/CellValue'
 import { supabase } from '../../lib/supabase'
-import { todayISO } from '../../lib/utils'
-import { useAuth } from '../../context/AuthContext'
 import { useLang } from '../../context/LanguageContext'
 import { inPeriod, periodLabel, type Period } from '../../lib/periodFilter'
 import { printTable } from '../../lib/printTable'
@@ -42,22 +40,8 @@ import { monthKeyOf } from '../../lib/supplierTargets'
  * page writing half a record and leaving inventory to disagree with it.
  */
 
-type FormKind = 'payment' | 'commission'
-
-const emptyForm = () => ({
-  kind: 'payment' as FormKind,
-  date: todayISO(),
-  supplier_id: '',
-  /** Commission only: whether the supplier cut it off the due or handed it over. */
-  credited: false,
-  amount: 0,
-  account_id: '',
-  notes: '',
-})
-
 export default function SupplierPayments() {
   const { t, formatCurr, formatDateShort } = useLang()
-  const { user } = useAuth()
 
   const [payments, setPayments] = useState<any[]>([])
   const [incomes, setIncomes] = useState<any[]>([])
@@ -75,9 +59,7 @@ export default function SupplierPayments() {
   const [dateTo, setDateTo] = useState('')
 
   const [showModal, setShowModal] = useState(false)
-  const [editing, setEditing] = useState<SupplierTx | null>(null)
-  const [form, setForm] = useState(emptyForm())
-  const [saving, setSaving] = useState(false)
+  const [editTarget, setEditTarget] = useState<TxEditTarget | null>(null)
 
   useEffect(() => { void loadAll() }, [])
 
@@ -130,10 +112,6 @@ export default function SupplierPayments() {
     () => suppliers.map(supplier => ({ value: supplier.id, label: supplier.company_name || supplier.name || '' })),
     [suppliers]
   )
-  const accountOptions = useMemo(
-    () => accounts.map(account => ({ value: account.id, label: account.name })),
-    [accounts]
-  )
 
   const kindLabel: Record<TxKind, string> = {
     payment: t('supplier_kPay'),
@@ -148,11 +126,17 @@ export default function SupplierPayments() {
   }
 
   function openNew() {
-    setEditing(null)
-    setForm(emptyForm())
+    setEditTarget(null)
     setShowModal(true)
   }
 
+  /**
+   * Hand the modal the stored row, not the list row.
+   *
+   * The list row carries what the table shows - a name, a formatted account.
+   * The form has to reopen on exactly what was saved, which only the source
+   * row has.
+   */
   function openEdit(row: SupplierTx) {
     if (row.kind === 'return') {
       // The Damage module owns this row. Editing it here would change the money
@@ -165,10 +149,11 @@ export default function SupplierPayments() {
       : incomes.find(item => item.id === row.rowId)
     if (!source) return
 
-    setEditing(row)
-    setForm({
+    setEditTarget({
+      source: row.source,
+      rowId: row.rowId,
       kind: row.kind === 'payment' ? 'payment' : 'commission',
-      date: String(source.date || todayISO()).slice(0, 10),
+      date: String(source.date || '').slice(0, 10),
       supplier_id: String(source.supplier_id || ''),
       credited: row.kind === 'commission' ? row.credited : false,
       amount: Number(source.amount || 0),
@@ -176,68 +161,6 @@ export default function SupplierPayments() {
       notes: String(source.notes || ''),
     })
     setShowModal(true)
-  }
-
-  /** A commission cut off a due moves no money, so it names no account. */
-  const needsAccount = form.kind === 'payment' || !form.credited
-
-  async function save() {
-    if (!form.supplier_id) { toast.error(t('supplier_errSup')); return }
-    if (!form.amount || form.amount <= 0) { toast.error(t('supplier_errAmt')); return }
-    if (needsAccount && !form.account_id) { toast.error(t('supplier_errAcc')); return }
-
-    const supplier = suppliers.find(item => item.id === form.supplier_id)
-    const supplierName = supplier?.company_name || supplier?.name || ''
-    const account = accounts.find(item => item.id === form.account_id)
-
-    try {
-      setSaving(true)
-
-      if (form.kind === 'payment') {
-        const payload = {
-          date: form.date,
-          supplier_id: form.supplier_id,
-          supplier_name: supplierName,
-          amount: form.amount,
-          account_id: form.account_id,
-          account_name: account?.name || '',
-          notes: form.notes,
-        }
-        const { error } = editing
-          ? await supabase.from('supplier_payments').update(payload).eq('id', editing.rowId)
-          : await supabase.from('supplier_payments').insert({ ...payload, created_by: user?.id })
-        if (error) throw error
-      } else {
-        const payload = {
-          date: form.date,
-          income_type: 'supplier',
-          supplier_id: form.supplier_id,
-          // The API refuses supplier income without the name as well as the id.
-          supplier_name: supplierName,
-          amount: form.amount,
-          // null, not an empty string: this is the one field that decides
-          // whether the commission settles a due or lands in an account, and
-          // the whole supplier ledger reads it.
-          account_id: form.credited ? null : form.account_id,
-          account_name: form.credited ? '' : (account?.name || ''),
-          notes: form.notes,
-        }
-        const { error } = editing
-          ? await supabase.from('other_incomes').update(payload).eq('id', editing.rowId)
-          : await supabase.from('other_incomes').insert(payload)
-        if (error) throw error
-      }
-
-      toast.success(editing ? t('common_updated') : t('supplier_txSaved'))
-      setShowModal(false)
-      setEditing(null)
-      setForm(emptyForm())
-      await loadAll()
-    } catch (error: any) {
-      toast.error(error?.message || 'Failed to save')
-    } finally {
-      setSaving(false)
-    }
   }
 
   async function remove(row: SupplierTx) {
@@ -426,125 +349,14 @@ export default function SupplierPayments() {
         </p>
       )}
 
-      <Modal
+      <SupplierTxModal
         isOpen={showModal}
-        onClose={() => { setShowModal(false); setEditing(null) }}
-        title={editing ? t('supplier_editTx') : t('supplier_newTx')}
-        size="md"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-500">{t('supplier_txModalSub')}</p>
-
-          {/* The kind is fixed once saved: moving a row between the two tables
-              is a delete and an insert, not an edit, and doing it silently
-              behind this control would lose the row's own history. */}
-          {!editing && (
-            <div>
-              <label className="label">{t('supplier_whatHappened')}</label>
-              <div className="grid grid-cols-2 gap-2">
-                <KindChoice
-                  active={form.kind === 'payment'}
-                  onClick={() => setForm({ ...form, kind: 'payment', credited: false })}
-                  title={t('supplier_kPayL')}
-                  hint={t('supplier_kPayH')}
-                />
-                <KindChoice
-                  active={form.kind === 'commission'}
-                  onClick={() => setForm({ ...form, kind: 'commission' })}
-                  title={t('supplier_kCommL')}
-                  hint={t('supplier_kCommH')}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="label">{t('common_date')}</label>
-              <input type="date" className="input" value={form.date} onChange={event => setForm({ ...form, date: event.target.value })} />
-            </div>
-            <div>
-              <label className="label">{t('supplier_spTitle')}</label>
-              <SearchableSelect
-                value={form.supplier_id}
-                onChange={value => setForm({ ...form, supplier_id: value })}
-                options={supplierOptions}
-                placeholder={t('supplier_pickSupplier')}
-              />
-            </div>
-          </div>
-
-          {/* The choice nothing else in the app could express. A commission the
-              supplier cut off a due settles part of the bill and no money
-              moves; one they hand over lands in an account and leaves the bill
-              where it was. Until now the Others Income form required an
-              account, so only the second kind could be recorded at all. */}
-          {form.kind === 'commission' && (
-            <div>
-              <label className="label">{t('supplier_howGot')}</label>
-              <div className="grid grid-cols-2 gap-2">
-                <KindChoice
-                  active={form.credited}
-                  onClick={() => setForm({ ...form, credited: true, account_id: '' })}
-                  title={t('supplier_hAdj')}
-                  hint={t('supplier_hAdjH')}
-                />
-                <KindChoice
-                  active={!form.credited}
-                  onClick={() => setForm({ ...form, credited: false })}
-                  title={t('supplier_hCash')}
-                  hint={t('supplier_hCashH')}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="label">{t('supplier_amountTk')}</label>
-              <input
-                type="number"
-                min={0}
-                className="input"
-                value={form.amount || ''}
-                onChange={event => setForm({ ...form, amount: Number(event.target.value) })}
-              />
-            </div>
-            {needsAccount && (
-              <div>
-                <label className="label">{form.kind === 'payment' ? t('supplier_payFrom') : t('supplier_recvIn')}</label>
-                <SearchableSelect
-                  value={form.account_id}
-                  onChange={value => setForm({ ...form, account_id: value })}
-                  options={accountOptions}
-                  placeholder={t('supplier_pickAcc')}
-                />
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label className="label">{t('supplier_noteOpt')}</label>
-            <input className="input" value={form.notes} onChange={event => setForm({ ...form, notes: event.target.value })} />
-          </div>
-
-          {/* Said before saving, not after: a credited commission does not
-              appear in any cash account, and an owner who went looking for it
-              on the Balance page would think the save had failed. */}
-          {form.kind === 'commission' && form.credited && (
-            <p className="rounded-lg bg-neutral-50 p-3 text-xs text-slate-600">{t('supplier_commNote')}</p>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" className="btn-secondary" onClick={() => { setShowModal(false); setEditing(null) }}>
-              {t('common_cancel', 'Cancel')}
-            </button>
-            <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>
-              {t('supplier_saveTx')}
-            </button>
-          </div>
-        </div>
-      </Modal>
+        onClose={() => { setShowModal(false); setEditTarget(null) }}
+        onSaved={loadAll}
+        suppliers={suppliers}
+        accounts={accounts}
+        editing={editTarget}
+      />
     </div>
   )
 }
@@ -557,22 +369,6 @@ function Card({ label, value, sub, tone }: { label: string; value: string; sub: 
       <p className={`mt-1.5 text-[22px] font-bold tabular-nums ${colour}`}>{value}</p>
       <p className="mt-1 text-xs text-slate-500">{sub}</p>
     </div>
-  )
-}
-
-function KindChoice({ active, onClick, title, hint }: { active: boolean; onClick: () => void; title: string; hint: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`rounded-xl border p-3 text-left transition ${
-        active ? 'border-navy-900 bg-neutral-50 ring-2 ring-navy-900/10' : 'border-slate-200 hover:bg-neutral-50'
-      }`}
-    >
-      <span className="block text-sm font-semibold text-slate-800">{title}</span>
-      <span className="mt-0.5 block text-xs text-slate-500">{hint}</span>
-    </button>
   )
 }
 
