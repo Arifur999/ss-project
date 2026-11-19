@@ -1,20 +1,18 @@
 import { isCashCommission, isCreditedCommission, type IncomeLike, type PaymentLike, type PurchaseLike, type SupplierLike } from './supplierBook'
 import { monthlyTargetFor, type TargetRow } from './supplierTargets'
-import { paidOnPurchaseBills, purchaseItemDeposit, supplierOpeningBalance } from './purchaseAmounts'
 import { roundTaka } from './utils'
 
 // ---------------------------------------------------------------------------
-// A year of buying against target, month by month.
+// A year of paying a supplier against the target agreed with them.
 //
-// Seven figures a month: what was agreed, what was bought, how far that got,
-// what was paid, what commission came back, and where the account stood when
-// the month closed.
+// Nine figures a month: what was agreed, what was paid, what commission came
+// back, the two added, how far that got, whether it fell short or went over,
+// what has been paid so far in the year, and what is left of the year's target.
 //
-// The last one is why this module exists rather than the page adding things up.
-// "Due at month end" is a running balance, so it cannot be worked out from the
-// year alone - everything that happened before January has to be carried in,
-// or every figure in the column is wrong by the same amount and nothing on the
-// screen says so.
+// What counts toward a target is money PAID plus commission received - not the
+// value of what was ordered. The design says so in both languages and with a
+// worked example: order five lakh, pay ten, and ten lakh counts. Every figure
+// below follows that, which is why there is no "bought" column here.
 // ---------------------------------------------------------------------------
 
 export interface ReportMonth {
@@ -22,27 +20,30 @@ export interface ReportMonth {
   month: number
   /** Agreed for the month. Zero where no target covers it. */
   target: number
-  /** Bills dated in the month, after the incentive written on them. */
-  bought: number
-  /** Cash that reached the supplier in the month, both channels. */
+  /** Cash that reached the supplier in the month, on bills and afterwards. */
   paid: number
   /** Commission earned in the month, cash and credited together. */
   commission: number
-  /** The part of it that settled a due, which is what moves the balance. */
-  commissionCredited: number
-  /** Bought against target, 0-100 and clamped. Zero where there is no target. */
+  /** The two added: what counts toward the target. */
   achieved: number
-  /** Where the account stood when the month closed. Negative: you owe. */
-  dueAtEnd: number
+  /** Achieved against target, 0-100 and clamped. Zero where there is no target. */
+  percent: number
+  /**
+   * Achieved less target. Positive means more was paid than agreed, negative
+   * means it fell short. Zero where there is no target to be short of.
+   */
+  diff: number
+  /** Achieved from January up to and including this month. */
+  cumulative: number
+  /** The year's whole target less `cumulative`, floored at zero. */
+  leftForYear: number
 }
 
 export interface YearReport {
   /** Always exactly twelve, January first, zeros included. */
   months: ReportMonth[]
-  /** The year's totals. `dueAtEnd` is December's, not a sum of twelve. */
+  /** The year's totals. `cumulative` and `leftForYear` are December's. */
   total: ReportMonth
-  /** Where the account stood before January. */
-  openingBefore: number
 }
 
 const dayOf = (value: unknown) => String(value || '').slice(0, 10)
@@ -59,7 +60,7 @@ const monthKey = (year: number, month: number) => `${year}-${String(month).padSt
 export function supplierYearReport(input: {
   year: number
   supplierId?: string
-  suppliers: SupplierLike[]
+  suppliers?: SupplierLike[]
   purchases: PurchaseLike[]
   payments: PaymentLike[]
   incomes?: IncomeLike[]
@@ -68,103 +69,88 @@ export function supplierYearReport(input: {
   const wanted = String(input.supplierId || '')
   const mine = (id: unknown) => !wanted || String(id || '') === wanted
 
-  const suppliers = input.suppliers.filter(supplier => !wanted || String(supplier.id) === wanted)
-  const incomes = (input.incomes || []).filter(row => mine(row.supplier_id))
-  const purchases = input.purchases.filter(row => mine(row.supplier_id))
-  const payments = input.payments.filter(row => mine(row.supplier_id))
-  const targets = (input.targets || []).filter(row => mine(row.supplier_id))
-
   const months: ReportMonth[] = Array.from({ length: 12 }, (_, index) => ({
     month: index + 1,
-    target: 0, bought: 0, paid: 0, commission: 0, commissionCredited: 0,
-    achieved: 0, dueAtEnd: 0,
+    target: 0, paid: 0, commission: 0, achieved: 0,
+    percent: 0, diff: 0, cumulative: 0, leftForYear: 0,
   }))
 
-  // Where the account stood before the year opened: the suppliers' own opening
-  // balances, then every movement dated before January.
-  const firstDay = `${input.year}-01-01`
-  let openingBefore = suppliers.reduce((sum, supplier) => sum + supplierOpeningBalance(supplier), 0)
-
+  /** Which of the twelve a stored date falls in, or 0 for another year. */
   const bucketOf = (date: unknown) => {
     const day = dayOf(date)
-    if (day.slice(0, 4) !== String(input.year)) return day && day < firstDay ? 'before' : 'after'
+    if (day.slice(0, 4) !== String(input.year)) return 0
     const month = Number(day.slice(5, 7))
-    return month >= 1 && month <= 12 ? month : 'after'
+    return month >= 1 && month <= 12 ? month : 0
   }
 
-  for (const purchase of purchases) {
-    const owed = (purchase.purchase_items || []).reduce((sum, item) => sum + purchaseItemDeposit(item), 0)
-    const onBill = paidOnPurchaseBills([purchase])
+  // Money handed over when a bill was entered. The other channel is below, and
+  // the two do not overlap: entering a bill writes paid_amount and no payment
+  // row, so counting only the rows would miss the rest.
+  for (const purchase of input.purchases) {
+    if (!mine(purchase.supplier_id)) continue
     const bucket = bucketOf(purchase.date)
-
-    if (bucket === 'before') { openingBefore = roundTaka(openingBefore - owed + onBill); continue }
-    if (bucket === 'after') continue
-
-    const row = months[bucket - 1]
-    row.bought = roundTaka(row.bought + owed)
-    row.paid = roundTaka(row.paid + onBill)
+    if (!bucket) continue
+    months[bucket - 1].paid = roundTaka(months[bucket - 1].paid + roundTaka(purchase.paid_amount))
   }
 
-  for (const payment of payments) {
-    const amount = roundTaka(payment.amount)
+  for (const payment of input.payments) {
+    if (!mine(payment.supplier_id)) continue
     const bucket = bucketOf(payment.date)
-    if (bucket === 'before') { openingBefore = roundTaka(openingBefore + amount); continue }
-    if (bucket === 'after') continue
-    months[bucket - 1].paid = roundTaka(months[bucket - 1].paid + amount)
+    if (!bucket) continue
+    months[bucket - 1].paid = roundTaka(months[bucket - 1].paid + roundTaka(payment.amount))
   }
 
-  for (const income of incomes) {
-    const credited = isCreditedCommission(income)
-    // A damage refund is neither: it is goods going back, not commission, and
-    // counting it here would put breakages in the Commission column.
-    if (!credited && !isCashCommission(income)) continue
-
-    const amount = roundTaka(income.amount)
+  for (const income of input.incomes || []) {
+    if (!mine(income.supplier_id)) continue
+    // A damage refund is neither kind of commission: it is goods going back,
+    // and counting it would put breakages in a column read as earnings.
+    if (!isCreditedCommission(income) && !isCashCommission(income)) continue
     const bucket = bucketOf(income.date)
-    if (bucket === 'before') {
-      if (credited) openingBefore = roundTaka(openingBefore + amount)
-      continue
-    }
-    if (bucket === 'after') continue
-
-    const row = months[bucket - 1]
-    row.commission = roundTaka(row.commission + amount)
-    if (credited) row.commissionCredited = roundTaka(row.commissionCredited + amount)
+    if (!bucket) continue
+    months[bucket - 1].commission = roundTaka(months[bucket - 1].commission + roundTaka(income.amount))
   }
 
-  // Targets, then the running balance, in one pass forward through the year.
-  let running = openingBefore
+  // Targets, then everything that depends on a running total, in one pass.
+  const targets = (input.targets || []).filter(row => mine(row.supplier_id))
   for (const row of months) {
     for (const target of targets) {
       const monthly = monthlyTargetFor([target], String(target.supplier_id || ''), monthKey(input.year, row.month))
       if (monthly) row.target = roundTaka(row.target + monthly.target)
     }
-    row.achieved = row.target > 0
-      ? Math.min(100, Math.max(0, Math.round((row.bought / row.target) * 100)))
+    row.achieved = roundTaka(row.paid + row.commission)
+    row.percent = row.target > 0
+      ? Math.min(100, Math.max(0, Math.round((row.achieved / row.target) * 100)))
       : 0
+    // No target means nothing to be short of, rather than short by everything.
+    row.diff = row.target > 0 ? roundTaka(row.achieved - row.target) : 0
+  }
 
-    running = roundTaka(running - row.bought + row.paid + row.commissionCredited)
-    row.dueAtEnd = running
+  const yearTarget = roundTaka(months.reduce((sum, row) => sum + row.target, 0))
+  let running = 0
+  for (const row of months) {
+    running = roundTaka(running + row.achieved)
+    row.cumulative = running
+    row.leftForYear = Math.max(0, roundTaka(yearTarget - running))
   }
 
   const sum = (pick: (row: ReportMonth) => number) => roundTaka(months.reduce((total, row) => total + pick(row), 0))
-  const target = sum(row => row.target)
-  const bought = sum(row => row.bought)
+  const achieved = sum(row => row.achieved)
+  const december = months[11]
 
   return {
     months,
     total: {
       month: 0,
-      target,
-      bought,
+      target: yearTarget,
       paid: sum(row => row.paid),
       commission: sum(row => row.commission),
-      commissionCredited: sum(row => row.commissionCredited),
-      achieved: target > 0 ? Math.min(100, Math.max(0, Math.round((bought / target) * 100))) : 0,
-      // December's closing balance, not a sum of twelve running balances -
-      // adding those would produce a number that means nothing.
-      dueAtEnd: months[11].dueAtEnd,
+      achieved,
+      percent: yearTarget > 0 ? Math.min(100, Math.max(0, Math.round((achieved / yearTarget) * 100))) : 0,
+      diff: yearTarget > 0 ? roundTaka(achieved - yearTarget) : 0,
+      // December's, not a sum of twelve running totals - adding those would
+      // produce a number that means nothing.
+      cumulative: december.cumulative,
+      leftForYear: december.leftForYear,
     },
-    openingBefore,
   }
 }

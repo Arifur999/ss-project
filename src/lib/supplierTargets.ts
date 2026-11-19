@@ -1,16 +1,19 @@
 import { roundTaka } from './utils'
 
 // ---------------------------------------------------------------------------
-// Reading a stored purchase target back as "this month's goal".
+// Reading a stored purchase target back as "this month's goal", and writing
+// one back from the three ways the owner is offered to set it.
 //
-// A target row holds one figure for a run of months: buy `total_amount` from
-// this supplier between start and end. Every screen that shows it has to turn
-// that back into a per-month goal, and the Purchase Target report already does
-// so by dividing by the month count rather than storing the monthly figure -
-// a stored copy could only ever end up disagreeing after an edit.
+// A target row holds one figure for a run of months. Every screen that shows
+// it turns that back into a per-month goal by dividing by the month count
+// rather than storing the monthly figure, which is what the purchase-target
+// report has always done - a stored copy could only ever end up disagreeing
+// with the period after an edit.
 //
-// This module does the same division, plus the half the report could not do
-// until targets carried their terms: what meeting the month is worth.
+// What counts TOWARD a target is money paid to the supplier plus commission
+// they gave back, not the value of what was ordered. The design says so in
+// both languages and with a worked example: order five lakh, pay ten, and ten
+// lakh counts. `TargetLine.achieved` is named for that.
 // ---------------------------------------------------------------------------
 
 export interface TargetRow {
@@ -21,8 +24,6 @@ export interface TargetRow {
   end_year?: unknown
   end_month?: unknown
   total_amount?: unknown
-  commission_rule?: unknown
-  commission_value?: unknown
   created_at?: unknown
 }
 
@@ -42,9 +43,9 @@ const periodIndex = (year: unknown, month: unknown) => Number(year || 0) * 12 + 
 /**
  * How many months a target covers, both ends included.
  *
- * At least 1, matching the backend's own `monthsInPeriod`: a period that ends
- * before it starts is a typo rather than a request for a negative number of
- * months, and the validation refuses one at both edges anyway.
+ * At least 1: a period that ends before it starts is a typo rather than a
+ * request for a negative number of months, and the validation refuses one at
+ * both edges anyway.
  */
 export function monthsInPeriod(row: TargetRow): number {
   return Math.max(1, periodIndex(row.end_year, row.end_month) - periodIndex(row.start_year, row.start_month) + 1)
@@ -63,9 +64,6 @@ export interface MonthlyTarget {
   row: TargetRow
   /** The month's share of the period's total. */
   target: number
-  rule: string
-  /** Per cent for a percent rule; the month's share of the taka for a fixed one. */
-  value: number
   months: number
 }
 
@@ -92,61 +90,96 @@ export function monthlyTargetFor(
   if (!row) return null
 
   const months = monthsInPeriod(row)
-  const rule = String(row.commission_rule || 'none')
-  const stored = roundTaka(row.commission_value)
-
-  return {
-    row,
-    target: roundTaka(roundTaka(row.total_amount) / months),
-    rule,
-    // A fixed commission is read the same way the target it belongs to is: as a
-    // figure for the whole agreement, divided across its months. Taking it as a
-    // per-month amount instead would quietly multiply a one-off bonus by twelve
-    // over a year-long target, and the two halves of one agreement should not
-    // be scaled differently.
-    value: rule === 'fixed' ? roundTaka(stored / months) : stored,
-    months,
-  }
+  return { row, target: roundTaka(roundTaka(row.total_amount) / months), months }
 }
+
+export type TargetMode = 'one' | 'range' | 'year'
 
 export interface PeriodFigures {
-  total_amount: number
-  commission_value: number
-  months: number
-}
-
-/**
- * The form's monthly figures as the row the database stores.
- *
- * The owner agrees a target per month - "buy four lakh a month and I'll give
- * you three per cent" - but the table holds one total for the whole stretch,
- * because that is the shape every screen before this one read it in. So the
- * monthly figure is multiplied up here and divided back down in
- * `monthlyTargetFor`, and a test holds the round trip.
- *
- * A fixed commission is multiplied the same way for the same reason the target
- * is: both halves of one agreement are stored on the same footing, so neither
- * can be read as the other's scale by mistake.
- */
-export function periodFromMonthly(input: {
-  monthly: number
-  commission: number
-  rule: string
   start_year: number
   start_month: number
   end_year: number
   end_month: number
-}): PeriodFigures {
-  const months = monthsInPeriod(input)
-  const monthly = roundTaka(input.monthly)
-  const commission = roundTaka(input.commission)
+  total_amount: number
+  months: number
+}
 
-  return {
-    total_amount: roundTaka(monthly * months),
-    // A percent is a rate, not an amount: it does not scale with the months.
-    commission_value: input.rule === 'fixed' ? roundTaka(commission * months) : commission,
-    months,
+/**
+ * The three ways the owner can set a target, as the one row the table stores.
+ *
+ * - `one`   a single month, at that amount
+ * - `range` every month from one to another, at that amount each
+ * - `year`  a figure for the whole year, spread evenly over its twelve months
+ *
+ * All three end as a start month, an end month and a total, so the stored shape
+ * never has to know which route it came by. `monthlyTargetFor` divides it back,
+ * and a test holds the round trip - what the owner typed is what they see when
+ * they open it again.
+ *
+ * A backwards range is read as the owner having picked the two months in the
+ * wrong order and swapped, rather than refused: they said which two months they
+ * meant, and the order they clicked them in is not information.
+ */
+export function periodFromMonthly(input: {
+  mode: TargetMode
+  year: number
+  /** For `one`: which month. */
+  month?: number
+  /** For `range`: "YYYY-MM" at each end. */
+  from?: string
+  to?: string
+  /** Per month for `one` and `range`; for `year`, the whole year's figure. */
+  amount: number
+}): PeriodFigures {
+  const amount = roundTaka(input.amount)
+
+  if (input.mode === 'one') {
+    const month = Number(input.month) || 1
+    return {
+      start_year: input.year, start_month: month,
+      end_year: input.year, end_month: month,
+      total_amount: amount, months: 1,
+    }
   }
+
+  if (input.mode === 'year') {
+    return {
+      start_year: input.year, start_month: 1,
+      end_year: input.year, end_month: 12,
+      total_amount: amount, months: 12,
+    }
+  }
+
+  const read = (value: unknown, fallbackYear: number, fallbackMonth: number) => {
+    const text = String(value || '')
+    const year = Number(text.slice(0, 4)) || fallbackYear
+    const month = Number(text.slice(5, 7)) || fallbackMonth
+    return { year, month }
+  }
+  let start = read(input.from, input.year, 1)
+  let end = read(input.to, input.year, 12)
+  if (end.year * 12 + end.month < start.year * 12 + start.month) {
+    const swap = start; start = end; end = swap
+  }
+
+  const months = Math.max(1, end.year * 12 + end.month - (start.year * 12 + start.month) + 1)
+  return {
+    start_year: start.year, start_month: start.month,
+    end_year: end.year, end_month: end.month,
+    total_amount: roundTaka(amount * months), months,
+  }
+}
+
+/** Every "YYYY-MM" a set of period figures covers, in order. */
+export function monthsCovered(figures: PeriodFigures): string[] {
+  const out: string[] = []
+  const from = figures.start_year * 12 + figures.start_month
+  for (let at = from; at < from + figures.months; at++) {
+    const year = Math.floor((at - 1) / 12)
+    const month = at - year * 12
+    out.push(`${year}-${String(month).padStart(2, '0')}`)
+  }
+  return out
 }
 
 export type TargetState = 'running' | 'upcoming' | 'finished'
@@ -161,44 +194,35 @@ export function targetState(row: TargetRow, monthKey: string): TargetState {
 
 export interface TargetLine {
   target: number
-  bought: number
-  /** What meeting this month is worth. */
-  commission: number
+  /**
+   * What counts toward the target.
+   *
+   * The money PAID to the supplier plus the commission they gave back, not the
+   * value of what was ordered. The caller adds the two before passing them, and
+   * the name says so rather than calling it "bought".
+   */
+  achieved: number
   met: boolean
-  /** Still to buy. Zero once met. */
+  /** Still to pay. Zero once met. */
   remaining: number
   /** 0-100, clamped. */
   percent: number
 }
 
 /**
- * Where the supplier stands against this month.
+ * Where the supplier stands against this month's target.
  *
- * A percent rule takes its per cent OF THE TARGET, not of what has been bought
- * - the same rule the backend's `commissionValue` follows, and for the same
- * reason: "buy 40,000 more to earn 12,000" is only sayable while the 12,000
- * holds still. Off the running total it would creep up with every bill entered
- * and could never be promised in advance.
+ * Clamped at a hundred because a progress bar past its own end reads as a
+ * rendering fault rather than as good news; the figures beside it say how far
+ * over the target it went.
  */
-export function targetLine(monthly: MonthlyTarget, bought: number): TargetLine {
+export function targetLine(monthly: MonthlyTarget, achieved: number): TargetLine {
   const target = roundTaka(monthly.target)
-  const done = roundTaka(bought)
-
-  // Nothing is earned by a target of zero: a goal nobody has to reach is not an
-  // agreement, and paying out on it would turn every blank target into money.
-  const commission =
-    target <= 0 || monthly.value <= 0
-      ? 0
-      : monthly.rule === 'percent'
-        ? roundTaka((target * monthly.value) / 100)
-        : monthly.rule === 'fixed'
-          ? monthly.value
-          : 0
+  const done = roundTaka(achieved)
 
   return {
     target,
-    bought: done,
-    commission,
+    achieved: done,
     met: target > 0 && done >= target,
     remaining: target > 0 ? Math.max(0, roundTaka(target - done)) : 0,
     percent: target > 0 ? Math.min(100, Math.max(0, Math.round((done / target) * 100))) : 0,

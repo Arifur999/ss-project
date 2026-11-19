@@ -123,8 +123,6 @@ export default function Layout() {
         { key: 'purchPayments', label: t('nav_transaction', 'Transaction'), icon: <CreditCard size={16} />, path: '/purchase/payments' },
         { key: 'supplierLedger', label: t('nav_supplierLedger', 'Ledger'), icon: <FileText size={16} />, path: '/purchase/supplier-ledger' },
         { key: 'supplierTargets', label: t('nav_supplierTargets', 'Targets'), icon: <BarChart3 size={16} />, path: '/purchase/supplier-targets' },
-        { key: 'otherIncome', label: t('nav_otherIncome', 'Others Income'), icon: <FileText size={16} />, path: '/purchase/other-income' },
-        { key: 'supplierList', label: t('settings_supplierList', 'Suppliers list'), icon: <Truck size={16} />, path: '/purchase/suppliers-list' },
       ],
     },
     {

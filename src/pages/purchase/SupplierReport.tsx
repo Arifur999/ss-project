@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowsClockwiseIcon as RefreshCw, PrinterIcon as Printer } from '@phosphor-icons/react'
+import { PrinterIcon as Printer } from '@phosphor-icons/react'
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -7,38 +7,37 @@ import TableScroller from '../../components/TableScroller'
 import TableSkeleton, { BlockSkeleton } from '../../components/TableSkeleton'
 import SearchableSelect from '../../components/SearchableSelect'
 import { ZeroAmount } from '../../components/CellValue'
-import { CHART_GREEN } from '../../components/ReportCards'
 import { supabase } from '../../lib/supabase'
 import { moneyAxisFormatter, seriesPeak } from '../../lib/chartAxis'
 import { printTable } from '../../lib/printTable'
+import { monthKeyOf } from '../../lib/supplierTargets'
 import { supplierYearReport } from '../../lib/supplierYearReport'
 import { useLang } from '../../context/LanguageContext'
 
-// The primary series colour the Yearly report uses for "actual", against which
-// CHART_GREEN reads as the money that moved.
+// The colour the Yearly report uses for what actually happened, against which
+// a grey line reads as the level it is being measured against.
 const SERIES_DARK = '#0F1117'
 const SERIES_TARGET = '#94A3B8'
 
 /**
- * A year of buying against target, month by month.
+ * A year of paying one supplier against the target agreed with them.
  *
- * What changed from the version before this: the sheet now has a target column
- * and a closing balance, because targets finally carry what they are worth and
- * the balance is defined in one place for the whole supplier section.
- *
- * The old "Actual Deposit Amount" column is gone and its figure is not: it was
- * order value less incentive, which is Bought minus Commission, two adjacent
- * columns here. What replaced it is "Due at month end", which the old sheet
- * could not show at all.
+ * Every column is about money that moved, not about what was ordered: payment,
+ * commission, the two added, how far that got against the month's target, and
+ * whether it fell short or went over. The design is explicit that this is what
+ * a target means, with a worked example - order five lakh, pay ten, and ten
+ * lakh counts - so there is deliberately no "bought" column here.
  *
  * The arithmetic is lib/supplierYearReport, where it is tested. This page
  * fetches, holds the rows, and hands one derived object to the cards, the
- * chart, the twelve rows and the total - so they cannot disagree about a month.
+ * chart, the twelve rows and the total, so they cannot disagree about a month.
  */
 export default function SupplierReport() {
   const { t, formatCurr, monthShort } = useLang()
 
   const thisYear = new Date().getFullYear()
+  const thisMonthNo = Number(monthKeyOf(new Date()).slice(5, 7))
+
   const [year, setYear] = useState(thisYear)
   const [supplierFilter, setSupplierFilter] = useState('')
   const [suppliers, setSuppliers] = useState<any[]>([])
@@ -60,15 +59,12 @@ export default function SupplierReport() {
   async function loadData() {
     try {
       setLoading(true)
-      // Deliberately not narrowed to the chosen year. "Due at month end" is a
-      // running balance, so everything before January has to be carried in;
-      // fetching the year alone would make every figure in that column wrong
-      // by the same amount with nothing on the screen to say so. Changing the
-      // year then recomputes and fetches nothing.
+      // Not narrowed to the chosen year: changing the year then recomputes and
+      // fetches nothing, and a year boundary cannot cut a figure in half.
       const [purchaseRes, paymentRes, supplierRes, incomeRes, targetRes] = await Promise.all([
-        supabase.from('purchases').select('date, supplier_id, paid_amount, purchase_items(*)'),
+        supabase.from('purchases').select('date, supplier_id, paid_amount'),
         supabase.from('supplier_payments').select('date, supplier_id, amount'),
-        supabase.from('suppliers').select('*').eq('is_active', true).order('company_name'),
+        supabase.from('suppliers').select('id, name, company_name').eq('is_active', true).order('company_name'),
         supabase.from('other_incomes').select('date, supplier_id, income_type, amount, account_id, damage_entry_id'),
         supabase.from('purchase_targets').select('*'),
       ])
@@ -79,35 +75,34 @@ export default function SupplierReport() {
       setPurchases(purchaseRes.data || [])
       setPayments(paymentRes.data || [])
       setSuppliers(supplierRes.data || [])
-      // Neither is fatal: without them the sheet still shows what was bought
-      // and paid, only the commission and target columns go quiet.
+      // Neither is fatal: without them the sheet still shows what was paid,
+      // only the commission and target columns go quiet.
       setIncomes(incomeRes.data || [])
       setTargets(targetRes.data || [])
     } catch (error: any) {
-      toast.error(error?.message || 'Could not load the purchase report')
+      toast.error(error?.message || 'Could not load the target report')
     } finally {
       setLoading(false)
     }
   }
 
   const report = useMemo(
-    () => supplierYearReport({ year, supplierId: supplierFilter, suppliers, purchases, payments, incomes, targets }),
-    [year, supplierFilter, suppliers, purchases, payments, incomes, targets]
+    () => supplierYearReport({ year, supplierId: supplierFilter, purchases, payments, incomes, targets }),
+    [year, supplierFilter, purchases, payments, incomes, targets]
   )
 
   const chartRows = useMemo(
     () => report.months.map(row => ({
       name: monthShort(row.month),
-      bought: row.bought,
+      achieved: row.achieved,
       target: row.target,
-      commission: row.commission,
     })),
     [report, monthShort]
   )
 
-  // Over both series, so the target line and the bars are read off one scale.
+  // Over both series, so the target line and the bars share one scale.
   const peak = useMemo(
-    () => seriesPeak(chartRows.flatMap(row => [row.bought, row.target]), value => value),
+    () => seriesPeak(chartRows.flatMap(row => [row.achieved, row.target]), value => value),
     [chartRows]
   )
 
@@ -117,42 +112,53 @@ export default function SupplierReport() {
   )
 
   const chosen = suppliers.find(row => String(row.id) === supplierFilter)
+  const chosenName = chosen ? (chosen.company_name || chosen.name || '') : t('supplier_allSup')
   const subtitle = chosen
-    ? t('supplier_rpSubOne').replace('{s}', chosen.company_name || chosen.name || '').replace('{y}', String(year))
+    ? t('supplier_rpSubOne').replace('{s}', chosenName).replace('{y}', String(year))
     : t('supplier_rpSubAll').replace('{y}', String(year))
+  const tableTitle = t('supplier_tblTitle').replace('{s}', chosenName).replace('{y}', String(year))
 
-  const monthLabel = (month: number) => monthShort(month)
+  /** "paid extra" / "short" / "on target", which the sign alone will not say. */
+  const diffWord = (diff: number, target: number) => {
+    if (target <= 0) return ''
+    if (diff > 0) return t('supplier_dExtra')
+    if (diff < 0) return t('supplier_dShort')
+    return t('supplier_dExact')
+  }
 
   function print() {
     printTable({
       title: t('supplier_rpTitle'),
-      subtitle,
+      subtitle: tableTitle,
       columns: [
         { label: t('supplier_colMonth') },
         { label: t('supplier_colTargetAmt'), align: 'right' },
-        { label: t('supplier_colBoughtAmt'), align: 'right' },
-        { label: t('supplier_colAchieved'), align: 'right' },
-        { label: t('supplier_colPaidAmt'), align: 'right' },
+        { label: t('supplier_colPayOnly'), align: 'right' },
         { label: t('supplier_colCommAmt'), align: 'right' },
-        { label: t('supplier_colDueEnd'), align: 'right' },
+        { label: t('supplier_colPaidM'), align: 'right' },
+        { label: t('supplier_colDiff'), align: 'right' },
+        { label: t('supplier_colDoneSoFar'), align: 'right' },
+        { label: t('supplier_colYearLeft'), align: 'right' },
       ],
       rows: report.months.map(row => [
-        monthLabel(row.month),
+        monthShort(row.month),
         formatCurr(row.target),
-        formatCurr(row.bought),
-        row.target > 0 ? `${row.achieved}%` : '—',
         formatCurr(row.paid),
         formatCurr(row.commission),
-        formatCurr(row.dueAtEnd),
+        `${formatCurr(row.achieved)}${row.target > 0 ? ` (${row.percent}%)` : ''}`,
+        row.target > 0 ? `${row.diff > 0 ? '+' : ''}${formatCurr(row.diff)}` : '—',
+        formatCurr(row.cumulative),
+        formatCurr(row.leftForYear),
       ]),
       totalRow: [
         t('supplier_total'),
         formatCurr(report.total.target),
-        formatCurr(report.total.bought),
-        report.total.target > 0 ? `${report.total.achieved}%` : '—',
         formatCurr(report.total.paid),
         formatCurr(report.total.commission),
-        formatCurr(report.total.dueAtEnd),
+        `${formatCurr(report.total.achieved)}${report.total.target > 0 ? ` (${report.total.percent}%)` : ''}`,
+        report.total.target > 0 ? `${report.total.diff > 0 ? '+' : ''}${formatCurr(report.total.diff)}` : '—',
+        formatCurr(report.total.cumulative),
+        formatCurr(report.total.leftForYear),
       ],
     })
   }
@@ -163,21 +169,16 @@ export default function SupplierReport() {
         title={t('supplier_rpTitle')}
         subtitle={subtitle}
         actions={
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void loadData()} className="btn-secondary h-10" aria-label={t('supplier_refresh')}>
-              <RefreshCw size={15} />
-            </button>
-            <button type="button" onClick={print} className="btn-secondary h-10">
-              <Printer size={15} /> {t('supplier_printPdf')}
-            </button>
-          </div>
+          <button type="button" onClick={print} className="btn-secondary h-10">
+            <Printer size={15} /> {t('supplier_printPdf')}
+          </button>
         }
       />
 
       <div className="card mb-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-full sm:w-56">
-            <label className="label">{t('supplier_spTitle')}</label>
+            <label className="label">{t('supplier_colSupplier')}</label>
             <SearchableSelect
               value={supplierFilter}
               onChange={setSupplierFilter}
@@ -194,35 +195,23 @@ export default function SupplierReport() {
         </div>
       </div>
 
-      <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card label={t('supplier_rBought')} value={formatCurr(report.total.bought)} sub={t('supplier_colTargetAmt') + ': ' + formatCurr(report.total.target)} />
-        <Card label={t('supplier_rPaid')} value={formatCurr(report.total.paid)} tone="green" />
-        <Card label={t('supplier_rComm')} value={formatCurr(report.total.commission)} tone="blue" />
-        <Card
-          label={t('supplier_rDue')}
-          value={formatCurr(Math.abs(report.total.dueAtEnd))}
-          sub={report.total.dueAtEnd < 0 ? t('supplier_balOwe') : report.total.dueAtEnd > 0 ? t('supplier_balAdv') : t('supplier_settled')}
-          tone={report.total.dueAtEnd < 0 ? 'red' : report.total.dueAtEnd > 0 ? 'green' : undefined}
-        />
-      </div>
-
       {report.total.target > 0 && (
-        <div className="card mb-4">
+        <div className="card mb-4 flex flex-col gap-2.5">
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-[13px] font-medium text-slate-600">{t('supplier_progTitle')}</p>
-            <p className={`text-sm font-bold ${report.total.achieved >= 100 ? 'text-brand-green' : 'text-slate-700'}`}>
-              {report.total.achieved}%
+            <p className={`text-sm font-bold ${report.total.percent >= 100 ? 'text-brand-green' : 'text-slate-700'}`}>
+              {report.total.percent}%
             </p>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+          <div className="h-2 overflow-hidden rounded-full bg-slate-200">
             <div
-              className={report.total.achieved >= 100 ? 'h-full rounded-full bg-brand-green' : 'h-full rounded-full bg-navy-900'}
-              style={{ width: `${report.total.achieved}%` }}
+              className={report.total.percent >= 100 ? 'h-full rounded-full bg-brand-green' : 'h-full rounded-full bg-navy-900'}
+              style={{ width: `${report.total.percent}%` }}
             />
           </div>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="text-xs text-slate-500">
             {t('supplier_progLine')
-              .replace('{a}', formatCurr(report.total.bought))
+              .replace('{a}', formatCurr(report.total.achieved))
               .replace('{t}', formatCurr(report.total.target))}
           </p>
         </div>
@@ -245,9 +234,8 @@ export default function SupplierReport() {
                 />
                 <Tooltip formatter={(value: any) => formatCurr(Number(value))} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="bought" name={t('supplier_lgBought')} fill={SERIES_DARK} radius={[4, 4, 0, 0]} maxBarSize={22} />
-                <Bar dataKey="commission" name={t('supplier_lgComm')} fill={CHART_GREEN} radius={[4, 4, 0, 0]} maxBarSize={22} />
-                {/* A line rather than a third bar: the target is the level the
+                <Bar dataKey="achieved" name={t('supplier_lgAch')} fill={SERIES_DARK} radius={[4, 4, 0, 0]} maxBarSize={22} />
+                {/* A line rather than a second bar: the target is the level the
                     bars are measured against, and drawn as a bar it competes
                     with them instead of giving them a scale. */}
                 <Line type="monotone" dataKey="target" name={t('supplier_lgTarget')} stroke={SERIES_TARGET} strokeWidth={2} dot={false} />
@@ -258,86 +246,99 @@ export default function SupplierReport() {
       </div>
 
       <TableScroller wrapClassName="card p-0" className="overflow-x-auto">
-        <div className="border-b border-slate-100 p-4 font-semibold text-slate-800">{subtitle}</div>
-        <table className="w-full min-w-[920px] text-sm">
+        <div className="border-b border-slate-100 p-4 font-semibold text-slate-800">{tableTitle}</div>
+        <table className="w-full min-w-[1060px] text-sm">
           <thead className="table-header">
             <tr>
               <th className="px-4 py-3 text-left">{t('supplier_colMonth')}</th>
               <th className="px-4 py-3 text-right">{t('supplier_colTargetAmt')}</th>
-              <th className="px-4 py-3 text-right">{t('supplier_colBoughtAmt')}</th>
-              <th className="px-4 py-3 text-right">{t('supplier_colAchieved')}</th>
-              <th className="px-4 py-3 text-right">{t('supplier_colPaidAmt')}</th>
+              <th className="px-4 py-3 text-right">{t('supplier_colPayOnly')}</th>
               <th className="px-4 py-3 text-right">{t('supplier_colCommAmt')}</th>
-              <th className="px-4 py-3 text-right">{t('supplier_colDueEnd')}</th>
+              <th className="px-4 py-3 text-right">{t('supplier_colPaidM')}</th>
+              <th className="px-4 py-3 text-right">{t('supplier_colDiff')}</th>
+              <th className="px-4 py-3 text-right">{t('supplier_colDoneSoFar')}</th>
+              <th className="px-4 py-3 text-right">{t('supplier_colYearLeft')}</th>
             </tr>
           </thead>
           <tbody>
-            {loading && <TableSkeleton rows={12} cols={7} />}
-            {!loading && report.months.map(row => (
-              <tr key={row.month} className={`table-row ${row.month === new Date().getMonth() + 1 && year === thisYear ? 'bg-neutral-50' : ''}`}>
-                <td className="px-4 py-2.5 font-medium text-slate-700">{monthLabel(row.month)}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
-                  {row.target === 0 ? <ZeroAmount /> : formatCurr(row.target)}
-                </td>
-                <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                  {row.bought === 0 ? <ZeroAmount /> : formatCurr(row.bought)}
-                </td>
-                <td className="px-4 py-2.5 text-right tabular-nums">
-                  {row.target > 0 ? (
-                    <span className={row.achieved >= 100 ? 'font-semibold text-brand-green' : 'text-slate-600'}>
-                      {row.achieved}%
-                    </span>
-                  ) : (
-                    <span className="text-slate-300">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-brand-green">
-                  {row.paid === 0 ? <ZeroAmount /> : formatCurr(row.paid)}
-                </td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-brand-blue">
-                  {row.commission === 0 ? <ZeroAmount /> : formatCurr(row.commission)}
-                </td>
-                <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${row.dueAtEnd < 0 ? 'text-brand-red' : row.dueAtEnd > 0 ? 'text-brand-green' : 'text-slate-500'}`}>
-                  {row.dueAtEnd === 0 ? <ZeroAmount /> : formatCurr(Math.abs(row.dueAtEnd))}
-                </td>
-              </tr>
-            ))}
+            {loading && <TableSkeleton rows={12} cols={8} />}
+            {!loading && report.months.map(row => {
+              const current = year === thisYear && row.month === thisMonthNo
+              return (
+                <tr key={row.month} className={`table-row ${current ? 'bg-neutral-50' : ''}`}>
+                  <td className="px-4 py-2.5 font-medium text-slate-700">
+                    {monthShort(row.month)}
+                    {current && (
+                      <span className="ml-2 rounded-full bg-navy-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                        {t('supplier_curTag')}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                    {row.target === 0 ? <ZeroAmount /> : formatCurr(row.target)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    {row.paid === 0 ? <ZeroAmount /> : formatCurr(row.paid)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-brand-blue">
+                    {row.commission === 0 ? <ZeroAmount /> : formatCurr(row.commission)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <div className="font-semibold tabular-nums">
+                      {row.achieved === 0 ? <ZeroAmount /> : formatCurr(row.achieved)}
+                    </div>
+                    {row.target > 0 && (
+                      <div className={`text-[12.5px] ${row.percent >= 100 ? 'font-semibold text-brand-green' : 'text-slate-500'}`}>
+                        {row.percent}%
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    {row.target > 0 ? (
+                      <>
+                        <div className={`font-semibold tabular-nums ${row.diff >= 0 ? 'text-brand-green' : 'text-brand-red'}`}>
+                          {row.diff > 0 ? '+' : ''}{formatCurr(row.diff)}
+                        </div>
+                        <div className="text-[12.5px] text-slate-500">{diffWord(row.diff, row.target)}</div>
+                      </>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">
+                    {row.cumulative === 0 ? <ZeroAmount /> : formatCurr(row.cumulative)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                    {row.leftForYear === 0 ? <ZeroAmount /> : formatCurr(row.leftForYear)}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
           {!loading && (
             <tfoot>
               <tr className="border-t-2 border-slate-200 bg-neutral-50 font-bold">
                 <td className="px-4 py-3">{t('supplier_total')}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{formatCurr(report.total.target)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatCurr(report.total.bought)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">
-                  {report.total.target > 0 ? `${report.total.achieved}%` : '—'}
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums text-brand-green">{formatCurr(report.total.paid)}</td>
+                <td className="px-4 py-3 text-right tabular-nums">{formatCurr(report.total.paid)}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-brand-blue">{formatCurr(report.total.commission)}</td>
-                <td className={`px-4 py-3 text-right tabular-nums ${report.total.dueAtEnd < 0 ? 'text-brand-red' : 'text-brand-green'}`}>
-                  {formatCurr(Math.abs(report.total.dueAtEnd))}
+                <td className="px-4 py-3 text-right tabular-nums">{formatCurr(report.total.achieved)}</td>
+                <td className={`px-4 py-3 text-right tabular-nums ${report.total.diff >= 0 ? 'text-brand-green' : 'text-brand-red'}`}>
+                  {report.total.target > 0 ? `${report.total.diff > 0 ? '+' : ''}${formatCurr(report.total.diff)}` : '—'}
                 </td>
+                <td className="px-4 py-3 text-right tabular-nums">{formatCurr(report.total.cumulative)}</td>
+                <td className="px-4 py-3 text-right tabular-nums">{formatCurr(report.total.leftForYear)}</td>
               </tr>
             </tfoot>
           )}
         </table>
       </TableScroller>
 
-      {/* Two things the columns cannot say for themselves: the total of a
-          running balance is December's figure rather than a sum, and the old
-          Actual Deposit column is Bought minus Commission. */}
-      <p className="mt-3 text-xs text-slate-500">{t('supplier_rpFoot')}</p>
-    </div>
-  )
-}
-
-function Card({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'red' | 'green' | 'blue' }) {
-  const colour = tone === 'red' ? 'text-brand-red' : tone === 'green' ? 'text-brand-green' : tone === 'blue' ? 'text-brand-blue' : 'text-slate-800'
-  return (
-    <div className="card">
-      <p className="text-[13px] font-medium text-slate-600">{label}</p>
-      <p className={`mt-1.5 text-[22px] font-bold tabular-nums ${colour}`}>{value}</p>
-      {sub && <p className="mt-1 text-xs text-slate-500">{sub}</p>}
+      {/* Two things the columns cannot say for themselves. */}
+      <p className="mt-3 space-y-1 text-xs text-slate-500">
+        <span className="block">{t('supplier_diffLegend')}</span>
+        <span className="block">{t('supplier_paidNote')}</span>
+      </p>
     </div>
   )
 }

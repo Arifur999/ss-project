@@ -229,8 +229,8 @@ describe('the permission list itself', () => {
    * you edit the number.
    */
   it('hashes to the value the backend also asserts', () => {
-    expect(PERMISSION_FINGERPRINT).toBe('61-32c1fad3')
-    expect(PAGE_PERMISSIONS).toHaveLength(52)
+    expect(PERMISSION_FINGERPRINT).toBe('59-b2e74743')
+    expect(PAGE_PERMISSIONS).toHaveLength(50)
     expect(DELETE_PERMISSIONS).toHaveLength(9)
   })
 

@@ -50,7 +50,6 @@ const PurchaseHistory = lazyWithReload(() => import('./pages/purchase/PurchaseHi
 const PurchaseLedger = lazyWithReload(() => import('./pages/purchase/PurchaseLedger'))
 const DraftPurchaseOrders = lazyWithReload(() => import('./pages/purchase/DraftPurchaseOrders'))
 const DraftSales = lazyWithReload(() => import('./pages/sales/DraftSales'))
-const OtherIncome = lazyWithReload(() => import('./pages/purchase/OtherIncome'))
 const Inventory = lazyWithReload(() => import('./pages/Inventory'))
 const Sales = lazyWithReload(() => import('./pages/Sales'))
 const SalesHistory = lazyWithReload(() => import('./pages/SalesHistory'))
@@ -65,7 +64,6 @@ const Settings = lazyWithReload(() => import('./pages/Settings'))
 // Four sections moved out of Settings to sit beside the data they describe.
 const ShareholderList = lazyWithReload(() => import('./pages/transactions/ShareholderList'))
 const Wallet = lazyWithReload(() => import('./pages/balance/Wallet'))
-const SupplierList = lazyWithReload(() => import('./pages/purchase/SupplierList'))
 const SupplierLedger = lazyWithReload(() => import('./pages/purchase/SupplierLedger'))
 const SupplierTargets = lazyWithReload(() => import('./pages/purchase/SupplierTargets'))
 const MonthlyTarget = lazyWithReload(() => import('./pages/reports/MonthlyTarget'))
@@ -261,7 +259,6 @@ function AppRoutes() {
         <Route path="/purchase/suppliers" element={<SupplierDashboard />} />
         <Route path="/purchase/supplier-report" element={<SupplierReport />} />
         <Route path="/purchase/history" element={<PurchaseHistory />} />
-        <Route path="/purchase/other-income" element={<OtherIncome />} />
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/sales" element={<Sales />} />
         <Route path="/sales/ledger" element={<Sales />} />
@@ -284,7 +281,6 @@ function AppRoutes() {
         <Route path="/settings" element={<Navigate to="/user-management" replace />} />
         <Route path="/transactions/shareholders" element={<ShareholderList />} />
         <Route path="/balance/wallet" element={<Wallet />} />
-        <Route path="/purchase/suppliers-list" element={<SupplierList />} />
         <Route path="/purchase/supplier-ledger" element={<SupplierLedger />} />
         <Route path="/purchase/supplier-targets" element={<SupplierTargets />} />
         <Route path="/reports/monthly-target" element={<MonthlyTarget />} />

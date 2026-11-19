@@ -33,6 +33,8 @@ export interface SupplierLike {
   id: string
   name?: string
   company_name?: string
+  /** Who to ask for, which the book's header shows beside the phone. */
+  person_name?: string
   phone?: string
   opening_due?: unknown
   due_type?: unknown
