@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coversMonthKey, monthKeyOf, monthlyTargetFor, monthsInPeriod, targetLine } from './supplierTargets'
+import { coversMonthKey, monthKeyOf, monthlyTargetFor, monthsInPeriod, periodFromMonthly, targetLine, targetState } from './supplierTargets'
 
 const target = (over: Record<string, unknown> = {}) => ({
   id: 't1',
@@ -168,5 +168,72 @@ describe('targetLine', () => {
   it('pays nothing on a rule worth nothing', () => {
     const zero = monthlyTargetFor([target({ commission_value: 0 })], 'sup-a', '2026-05')!
     expect(targetLine(zero, 500_000).commission).toBe(0)
+  })
+})
+
+describe('periodFromMonthly', () => {
+  const period = { start_year: 2026, start_month: 1, end_year: 2026, end_month: 12 }
+
+  it('multiplies the monthly target up to the period total', () => {
+    const row = periodFromMonthly({ monthly: 400_000, commission: 3, rule: 'percent', ...period })
+    expect(row.months).toBe(12)
+    expect(row.total_amount).toBe(4_800_000)
+  })
+
+  it('leaves a percent alone, because a rate does not scale with months', () => {
+    const row = periodFromMonthly({ monthly: 400_000, commission: 3, rule: 'percent', ...period })
+    expect(row.commission_value).toBe(3)
+  })
+
+  it('multiplies a fixed commission up, as the target itself is', () => {
+    const row = periodFromMonthly({ monthly: 400_000, commission: 1_000, rule: 'fixed', ...period })
+    expect(row.commission_value).toBe(12_000)
+  })
+
+  /**
+   * The round trip is the whole point of having both functions.
+   *
+   * What the owner typed has to be what the page shows them next time. If
+   * these two ever disagree, a target would quietly change value every time it
+   * was saved and reopened.
+   */
+  it('reads back as the monthly figures that were typed', () => {
+    for (const rule of ['percent', 'fixed'] as const) {
+      const typed = { monthly: 400_000, commission: rule === 'percent' ? 3 : 1_000 }
+      const stored = periodFromMonthly({ ...typed, rule, ...period })
+      const back = monthlyTargetFor(
+        [{ supplier_id: 'sup-a', ...period, total_amount: stored.total_amount, commission_rule: rule, commission_value: stored.commission_value }],
+        'sup-a',
+        '2026-07',
+      )
+      expect(back?.target).toBe(typed.monthly)
+      expect(back?.value).toBe(typed.commission)
+    }
+  })
+
+  it('treats a single month as one, not as none', () => {
+    const row = periodFromMonthly({ monthly: 50_000, commission: 2_000, rule: 'fixed', start_year: 2026, start_month: 4, end_year: 2026, end_month: 4 })
+    expect(row.total_amount).toBe(50_000)
+    expect(row.commission_value).toBe(2_000)
+  })
+})
+
+describe('targetState', () => {
+  const row = target({ start_year: 2026, start_month: 4, end_year: 2026, end_month: 9 })
+
+  it('is running inside the period, both ends included', () => {
+    expect(targetState(row, '2026-04')).toBe('running')
+    expect(targetState(row, '2026-06')).toBe('running')
+    expect(targetState(row, '2026-09')).toBe('running')
+  })
+
+  it('is upcoming before it starts', () => {
+    expect(targetState(row, '2026-03')).toBe('upcoming')
+    expect(targetState(row, '2025-12')).toBe('upcoming')
+  })
+
+  it('is finished after it ends', () => {
+    expect(targetState(row, '2026-10')).toBe('finished')
+    expect(targetState(row, '2027-01')).toBe('finished')
   })
 })

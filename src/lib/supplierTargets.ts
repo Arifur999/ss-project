@@ -109,6 +109,56 @@ export function monthlyTargetFor(
   }
 }
 
+export interface PeriodFigures {
+  total_amount: number
+  commission_value: number
+  months: number
+}
+
+/**
+ * The form's monthly figures as the row the database stores.
+ *
+ * The owner agrees a target per month - "buy four lakh a month and I'll give
+ * you three per cent" - but the table holds one total for the whole stretch,
+ * because that is the shape every screen before this one read it in. So the
+ * monthly figure is multiplied up here and divided back down in
+ * `monthlyTargetFor`, and a test holds the round trip.
+ *
+ * A fixed commission is multiplied the same way for the same reason the target
+ * is: both halves of one agreement are stored on the same footing, so neither
+ * can be read as the other's scale by mistake.
+ */
+export function periodFromMonthly(input: {
+  monthly: number
+  commission: number
+  rule: string
+  start_year: number
+  start_month: number
+  end_year: number
+  end_month: number
+}): PeriodFigures {
+  const months = monthsInPeriod(input)
+  const monthly = roundTaka(input.monthly)
+  const commission = roundTaka(input.commission)
+
+  return {
+    total_amount: roundTaka(monthly * months),
+    // A percent is a rate, not an amount: it does not scale with the months.
+    commission_value: input.rule === 'fixed' ? roundTaka(commission * months) : commission,
+    months,
+  }
+}
+
+export type TargetState = 'running' | 'upcoming' | 'finished'
+
+/** Where a target sits relative to the month being looked at. */
+export function targetState(row: TargetRow, monthKey: string): TargetState {
+  const at = Number(monthKey.slice(0, 4)) * 12 + Number(monthKey.slice(5, 7))
+  if (at < periodIndex(row.start_year, row.start_month)) return 'upcoming'
+  if (at > periodIndex(row.end_year, row.end_month)) return 'finished'
+  return 'running'
+}
+
 export interface TargetLine {
   target: number
   bought: number
