@@ -67,20 +67,50 @@ describe('supplierRows', () => {
     })
     expect(row.payment).toBe(60_000)
     expect(row.commission).toBe(12_000)
+    expect(row.commissionCredited).toBe(12_000)
     expect(row.subtotal).toBe(72_000)
     expect(row.balance).toBe(-28_000)
     expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
   })
 
-  it('leaves cash commission out of the subtotal, because it settled nothing', () => {
+  /**
+   * The correction that matters most on this page.
+   *
+   * The Other Income form requires an account, so in practice every commission
+   * the owner records is cash that arrived in an account of theirs. Counting it
+   * as settling the due - which the design's "Subtotal = Payment + Commission"
+   * would have it do - understates what is owed, and the owner pays the
+   * supplier short. So it is shown and it moves nothing.
+   */
+  it('shows cash commission but keeps it out of the subtotal and the balance', () => {
     const [row] = supplierRows({
       suppliers: [sup()],
       purchases: [bill()],
       payments: [],
       incomes: [{ supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: 'acc-1' }],
     })
-    expect(row.commission).toBe(0)
+    // Visible, because a column that counted only credited commission would
+    // read zero on every row in the real database.
+    expect(row.commission).toBe(12_000)
+    expect(row.commissionCredited).toBe(0)
+    expect(row.subtotal).toBe(0)
     expect(row.balance).toBe(-100_000)
+    expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
+  })
+
+  it('counts both kinds in the commission column and only one in the balance', () => {
+    const [row] = supplierRows({
+      suppliers: [sup()],
+      purchases: [bill()],
+      payments: [],
+      incomes: [
+        { supplier_id: 'sup-a', income_type: 'supplier', amount: 12_000, account_id: 'acc-1' },
+        { supplier_id: 'sup-a', income_type: 'supplier', amount: 3_000, account_id: null },
+      ],
+    })
+    expect(row.commission).toBe(15_000)
+    expect(row.commissionCredited).toBe(3_000)
+    expect(row.balance).toBe(-97_000)
     expect(row.opening + row.subtotal - row.totalOrder).toBe(row.balance)
   })
 

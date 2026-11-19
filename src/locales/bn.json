@@ -840,6 +840,7 @@
   "supplier_kPay": "পেমেন্ট",
   "supplier_kCommission": "কমিশন",
   "supplier_kReturn": "ফেরত পাঠানো",
+  "supplier_commNote": "কমিশন ব্যালেন্স কমায় শুধু যখন সাপ্লায়ার দেনা থেকে কেটে দেয়; নগদে পাওয়া কমিশন দেখানো হয়, কিন্তু ব্যালেন্স কমায় না।",
   "supplier_commCash": "নগদে পাওয়া, দেনা বদলায় না",
   "supplier_billDisc": "ইনসেনটিভ {amt} বাদ",
   "supplier_commAdj": "দেনা থেকে কাটা",

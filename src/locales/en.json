@@ -840,6 +840,7 @@
   "supplier_kPay": "Payment",
   "supplier_kCommission": "Commission",
   "supplier_kReturn": "Goods returned",
+  "supplier_commNote": "Commission only lowers the balance when the supplier cuts it off a due; commission received in cash is shown but does not.",
   "supplier_commCash": "Received in cash, does not change the due",
   "supplier_billDisc": "incentive {amt} off",
   "supplier_commAdj": "Cut from your due",

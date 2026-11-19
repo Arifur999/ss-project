@@ -241,6 +241,9 @@ export default function SupplierDashboard() {
                 <td className="px-4 py-2.5 text-slate-500">{row.phone || <NoValue />}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{money(row.totalOrder, formatCurr)}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{money(row.payment, formatCurr)}</td>
+                {/* Both kinds, so the figure matches the Other Income page the
+                    owner entered it on. Only the credited part is in the
+                    subtotal beside it - the footnote under the table says so. */}
                 <td className="px-4 py-2.5 text-right tabular-nums text-brand-blue">{money(row.commission, formatCurr)}</td>
                 <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{money(row.subtotal, formatCurr)}</td>
                 <td className={`px-4 py-2.5 text-right font-bold tabular-nums ${balanceTone(row.balance)}`}>
@@ -266,13 +269,17 @@ export default function SupplierDashboard() {
         </table>
       </TableScroller>
 
-      {/* Said once, under the table: a red figure and a green one in the same
-          column mean opposite things, and the column heading cannot say so. */}
+      {/* Said once, under the table. A red figure and a green one in the same
+          column mean opposite things and the heading cannot say so; and the
+          Commission column does not add into the Subtotal beside it, because
+          commission that arrived as cash settled nothing with the supplier. */}
       {!loading && shown.length > 0 && (
-        <p className="mt-3 text-xs text-slate-500">
+        <p className="mt-3 space-x-2 text-xs text-slate-500">
           <span className="font-semibold text-brand-red">{t('supplier_balOwe')}</span>
-          {' · '}
+          <span>·</span>
           <span className="font-semibold text-brand-green">{t('supplier_balAdv')}</span>
+          <span>·</span>
+          <span>{t('supplier_commNote')}</span>
         </p>
       )}
     </div>

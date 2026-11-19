@@ -90,9 +90,18 @@ export interface SupplierRow {
   totalOrder: number
   /** Cash that reached them, on the bill and afterwards. */
   payment: number
-  /** Commission that settled part of the due. Cash commission is not here. */
+  /**
+   * Every taka of commission earned from this supplier, both kinds.
+   *
+   * Shown rather than only the credited part because in practice almost all of
+   * it is cash: the Other Income form requires an account, so a credited row
+   * can only come from a back-office correction. A column that counted only
+   * those would read zero on every row.
+   */
   commission: number
-  /** What the supplier has been settled, both ways. */
+  /** The part of it that actually settled a due, and so moved the balance. */
+  commissionCredited: number
+  /** What the supplier has been settled: payment plus commission off the due. */
   subtotal: number
   /** Negative: you owe them. Positive: your advance with them. */
   balance: number
@@ -101,12 +110,21 @@ export interface SupplierRow {
 /**
  * One line per supplier.
  *
- * `subtotal` is payment plus credited commission, which is the design's own
- * "Total paid = payment + commission". Cash commission is deliberately NOT in
- * it: that money never touched the account with this supplier, and putting it
- * here would stop the row adding up - opening plus subtotal less total order
- * is the balance beside it, and a reader checking that by hand must find it
- * true.
+ * The one place where the figures here part company with the design they came
+ * from, and deliberately.
+ *
+ * The design has "Subtotal = Payment + Commission", which assumes commission
+ * comes off what you owe. It does not. The Other Income form requires an
+ * account, so every commission the owner records is money that arrived in an
+ * account of theirs and the supplier is still owed the whole bill. Adding it
+ * to the subtotal would understate the due and the owner would pay the
+ * supplier short.
+ *
+ * So the two are kept apart. `commission` is every taka earned from them, the
+ * figure the owner recognises from the Other Income page. `subtotal` is what
+ * actually settled the due - payment plus the credited part - and that is what
+ * reconciles: opening plus subtotal less total order is the balance beside it,
+ * and a reader checking it by hand must find it true.
  */
 export function supplierRows(input: {
   suppliers: SupplierLike[]
@@ -122,10 +140,12 @@ export function supplierRows(input: {
     const items = purchases.flatMap(row => row.purchase_items || [])
     const payments = input.payments.filter(row => mine(row.supplier_id))
     const credited = incomes.filter(row => mine(row.supplier_id) && isCreditedCommission(row))
+    const cash = incomes.filter(row => mine(row.supplier_id) && isCashCommission(row))
 
     const totalOrder = items.reduce((sum, item) => sum + purchaseItemDeposit(item), 0)
     const payment = payments.reduce((sum, row) => sum + roundTaka(row.amount), 0) + paidOnPurchaseBills(purchases)
-    const commission = credited.reduce((sum, row) => sum + roundTaka(row.amount), 0)
+    const sum = (rows: IncomeLike[]) => rows.reduce((total, row) => total + roundTaka(row.amount), 0)
+    const commissionCredited = sum(credited)
 
     return {
       supplier,
@@ -135,8 +155,9 @@ export function supplierRows(input: {
       opening: supplierOpeningBalance(supplier),
       totalOrder,
       payment,
-      commission,
-      subtotal: roundTaka(payment + commission),
+      commission: roundTaka(commissionCredited + sum(cash)),
+      commissionCredited,
+      subtotal: roundTaka(payment + commissionCredited),
       balance: supplierBalance({
         supplier,
         items,
