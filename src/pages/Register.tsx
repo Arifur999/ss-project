@@ -7,6 +7,7 @@ import { Lang, useLang } from '../context/LanguageContext'
 import { useBusinessBrandName } from '../lib/businessBrand'
 import OtpVerifyForm from '../components/OtpVerifyForm'
 import AuthShell from '../components/AuthShell'
+import { trackCompleteRegistration } from '../lib/pixel'
 
 // Marketing copy for the left brand panel of the registration screen.
 const panelCopy = {
@@ -130,6 +131,7 @@ export default function Register() {
         setOtpEmail(pendingEmail || form.email.trim())
       } else {
         toast.success('Registration request submitted. Admin approval required.')
+        trackCompleteRegistration()
         navigate('/choose-plan')
       }
     } catch (err: unknown) {
@@ -159,7 +161,13 @@ export default function Register() {
       {otpEmail ? (
         <OtpVerifyForm
           email={otpEmail}
-          onVerified={() => navigate('/choose-plan')}
+          onVerified={() => {
+            // Reported here rather than when the form was submitted: until the
+            // emailed code is typed the account cannot be used, and a signup
+            // that never verifies is not a registration.
+            trackCompleteRegistration()
+            navigate('/choose-plan')
+          }}
         />
       ) : (
       <>
