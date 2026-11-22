@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CrownIcon as Crown, SparkleIcon as Sparkles, TimerIcon as Timer } from '@phosphor-icons/react'
+import { daysLeft, hasRealExpiry, planState } from '../lib/subscriptionState'
 import PageHeader from '../components/PageHeader'
 import PlanCard from '../components/PlanCard'
 import { planFeatures } from '../lib/planFeatures'
@@ -20,7 +21,7 @@ const formatDate = (value?: string | null) => formatDateUtil(value) || '-'
 type PlanKind = 'free_trial' | 'monthly' | 'yearly'
 
 export default function CurrentPlan() {
-  const { subscription, subscriptionStatus } = useAuth()
+  const { subscription } = useAuth()
   const { lang } = useLang()
   const navigate = useNavigate()
   const [prices, setPrices] = useState<{ monthly: number; yearly: number; yearlyOriginal: number } | null>(null)
@@ -38,9 +39,12 @@ export default function CurrentPlan() {
   }, [])
 
   const planType = (subscription?.plan_type || 'free_trial') as PlanKind
-  const isActive = subscriptionStatus === 'active'
-  const expiry = subscription?.expiry_date || null
-  const daysLeft = expiry ? Math.ceil((new Date(expiry).getTime() - Date.now()) / 86400000) : null
+  // Where the plan really stands, which the stored status alone cannot say: a
+  // registration is written as "expired" before anything has begun.
+  const state = planState(subscription)
+  const isActive = state === 'active'
+  const expiry = hasRealExpiry(subscription) ? (subscription?.expiry_date || null) : null
+  const remaining = daysLeft(subscription)
 
   const features = (plan: PlanKind) => planFeatures(bn ? 'bn' : 'en', plan)
   const activeLabel = bn ? 'অ্যাক্টিভ' : 'Active'
@@ -73,8 +77,17 @@ export default function CurrentPlan() {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{bn ? 'বর্তমান প্ল্যান' : 'Current plan'}</p>
-              <p className="text-xl font-bold text-slate-900">{planLabel(planType)}</p>
-              <span className={subscriptionStatus === 'active' ? 'badge-green' : subscriptionStatus === 'pending' ? 'badge-orange' : 'badge-red'}>{subscriptionStatus}</span>
+              {/* An account that has never run a plan has no plan to name, so
+                  it says so rather than naming the trial it has not started. */}
+              <p className="text-xl font-bold text-slate-900">
+                {state === 'never_started' ? (bn ? 'কোনো প্ল্যান নেই' : 'No plan yet') : planLabel(planType)}
+              </p>
+              <span className={state === 'active' ? 'badge-green' : state === 'never_started' ? 'badge-orange' : 'badge-red'}>
+                {state === 'active' ? (bn ? 'অ্যাক্টিভ' : 'Active')
+                  : state === 'never_started' ? (bn ? 'শুরু হয়নি' : 'Not started')
+                    : state === 'suspended' ? (bn ? 'স্থগিত' : 'Suspended')
+                      : (bn ? 'মেয়াদ শেষ' : 'Expired')}
+              </span>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-6 sm:text-right">
@@ -84,8 +97,8 @@ export default function CurrentPlan() {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{bn ? 'বাকি দিন' : 'Days left'}</p>
-              <p className={`mt-1 font-bold ${daysLeft !== null && daysLeft <= 3 ? 'text-brand-red' : 'text-slate-800'}`}>
-                {daysLeft === null ? '-' : daysLeft < 0 ? (bn ? 'শেষ' : 'Expired') : `${daysLeft} ${bn ? 'দিন' : daysLeft === 1 ? 'day' : 'days'}`}
+              <p className={`mt-1 font-bold ${remaining !== null && remaining <= 3 ? 'text-brand-red' : 'text-slate-800'}`}>
+                {remaining === null ? '-' : remaining < 0 ? (bn ? 'শেষ' : 'Expired') : `${remaining} ${bn ? 'দিন' : remaining === 1 ? 'day' : 'days'}`}
               </p>
             </div>
           </div>
