@@ -1052,6 +1052,8 @@
   "supplier_totalTg": "Total target (৳)",
   "supplier_gridEmpty": "Empty",
   "supplier_errTgMonths": "Click the first and last month below.",
+  "nav_supplierTx": "Transactions",
+  "nav_supplierTargetReport": "Target Report",
   "supplier_billDisc": "incentive {amt} off",
   "supplier_commAdj": "Credited by supplier",
   "supplier_balOwe": "You owe the supplier",

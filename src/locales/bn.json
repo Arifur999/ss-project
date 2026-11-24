@@ -1052,6 +1052,8 @@
   "supplier_totalTg": "মোট টার্গেট (৳)",
   "supplier_gridEmpty": "খালি",
   "supplier_errTgMonths": "নিচে প্রথম আর শেষ মাসে ক্লিক করুন।",
+  "nav_supplierTx": "লেনদেন",
+  "nav_supplierTargetReport": "টার্গেট রিপোর্ট",
   "supplier_billDisc": "ইনসেনটিভ {amt} বাদ",
   "supplier_commAdj": "সাপ্লায়ার জমা করেছে",
   "supplier_balOwe": "সাপ্লায়ার পাবে",
