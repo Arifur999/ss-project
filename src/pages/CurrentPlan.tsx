@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CrownIcon as Crown, SparkleIcon as Sparkles, TimerIcon as Timer } from '@phosphor-icons/react'
-import { daysLeft, hasRealExpiry, planState } from '../lib/subscriptionState'
+import { daysLeft, effectiveStatus, hasRealExpiry } from '../lib/subscriptionState'
 import PageHeader from '../components/PageHeader'
 import PlanCard from '../components/PlanCard'
 import { planFeatures } from '../lib/planFeatures'
@@ -41,7 +41,7 @@ export default function CurrentPlan() {
   const planType = (subscription?.plan_type || 'free_trial') as PlanKind
   // Where the plan really stands, which the stored status alone cannot say: a
   // registration is written as "expired" before anything has begun.
-  const state = planState(subscription)
+  const state = effectiveStatus(subscription)
   const isActive = state === 'active'
   const expiry = hasRealExpiry(subscription) ? (subscription?.expiry_date || null) : null
   const remaining = daysLeft(subscription)
@@ -80,13 +80,16 @@ export default function CurrentPlan() {
               {/* An account that has never run a plan has no plan to name, so
                   it says so rather than naming the trial it has not started. */}
               <p className="text-xl font-bold text-slate-900">
-                {state === 'never_started' ? (bn ? 'কোনো প্ল্যান নেই' : 'No plan yet') : planLabel(planType)}
+                {state === 'unstarted' ? (bn ? 'কোনো প্ল্যান নেই' : 'No plan yet')
+                  : state === 'pending' ? (bn ? 'অনুমোদনের অপেক্ষায়' : 'Awaiting approval')
+                    : planLabel(planType)}
               </p>
-              <span className={state === 'active' ? 'badge-green' : state === 'never_started' ? 'badge-orange' : 'badge-red'}>
+              <span className={state === 'active' ? 'badge-green' : (state === 'unstarted' || state === 'pending') ? 'badge-orange' : 'badge-red'}>
                 {state === 'active' ? (bn ? 'অ্যাক্টিভ' : 'Active')
-                  : state === 'never_started' ? (bn ? 'শুরু হয়নি' : 'Not started')
-                    : state === 'suspended' ? (bn ? 'স্থগিত' : 'Suspended')
-                      : (bn ? 'মেয়াদ শেষ' : 'Expired')}
+                  : state === 'unstarted' ? (bn ? 'শুরু হয়নি' : 'Not started')
+                    : state === 'pending' ? (bn ? 'অনুমোদনের অপেক্ষায়' : 'Awaiting approval')
+                      : state === 'suspended' ? (bn ? 'স্থগিত' : 'Suspended')
+                        : (bn ? 'মেয়াদ শেষ' : 'Expired')}
               </span>
             </div>
           </div>

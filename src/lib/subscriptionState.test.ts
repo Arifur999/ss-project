@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysLeft, hasRealExpiry, planState } from './subscriptionState'
+import { daysLeft, effectiveStatus, hasRealExpiry, planState, shouldChoosePlan } from './subscriptionState'
 
 const NOW = new Date('2026-11-22T10:00:00Z')
 const at = (iso: string) => new Date(iso)
@@ -130,5 +130,103 @@ describe('hasRealExpiry', () => {
       start_date: at('2026-09-01T00:00:00Z'),
       expiry_date: at('2026-10-01T00:00:00Z'),
     }, NOW)).toBe(true)
+  })
+})
+
+describe('effectiveStatus', () => {
+  /**
+   * The bug the owner reported again and again, and the reason this function
+   * moved into a tested module.
+   *
+   * Submitting a bKash payment writes status "pending" and LEAVES plan_status
+   * "expired", because there is no access until a super admin approves. The
+   * old check read plan_status first, so "Waiting for admin approval" could
+   * never be reached: an owner who had just paid was told their subscription
+   * had expired.
+   */
+  it('reports a submitted payment as pending, not expired', () => {
+    expect(effectiveStatus({
+      status: 'pending',
+      plan_status: 'expired',
+      start_date: at('2026-11-20T08:00:00Z'),
+      expiry_date: at('2026-11-20T08:00:00Z'),
+    }, NOW)).toBe('pending')
+  })
+
+  it('still reports pending when a lapsed plan is being renewed', () => {
+    // Same ordering question with real dates behind it.
+    expect(effectiveStatus({
+      status: 'pending',
+      plan_status: 'expired',
+      start_date: at('2026-09-01T00:00:00Z'),
+      expiry_date: at('2026-10-01T00:00:00Z'),
+    }, NOW)).toBe('pending')
+  })
+
+  /** Registered, nothing chosen, nothing paid. Not expired - not begun. */
+  it('reports a fresh signup as unstarted', () => {
+    expect(effectiveStatus(freshSignup, NOW)).toBe('unstarted')
+  })
+
+  it('still reports unstarted after a paid plan was chosen but not paid for', () => {
+    // choosePlan writes pending_plan_type only, so the row is as registered.
+    expect(effectiveStatus({ ...freshSignup }, NOW)).toBe('unstarted')
+  })
+
+  it('reports a live plan as active', () => {
+    expect(effectiveStatus({
+      status: 'active',
+      plan_status: 'active',
+      start_date: at('2026-11-01T00:00:00Z'),
+      expiry_date: at('2026-12-01T00:00:00Z'),
+    }, NOW)).toBe('active')
+  })
+
+  it('reports a plan that really ended as expired', () => {
+    expect(effectiveStatus({
+      status: 'expired',
+      plan_status: 'expired',
+      start_date: at('2026-09-01T00:00:00Z'),
+      expiry_date: at('2026-10-01T00:00:00Z'),
+    }, NOW)).toBe('expired')
+  })
+
+  describe('an administrator decision outranks everything', () => {
+    it('reports blocked even with a payment waiting', () => {
+      expect(effectiveStatus({ ...freshSignup, status: 'blocked' }, NOW)).toBe('blocked')
+    })
+
+    it('reports suspended even mid-term', () => {
+      expect(effectiveStatus({
+        status: 'active',
+        plan_status: 'suspended',
+        start_date: at('2026-11-01T00:00:00Z'),
+        expiry_date: at('2026-12-01T00:00:00Z'),
+      }, NOW)).toBe('suspended')
+    })
+  })
+
+  it('reports no subscription row as none', () => {
+    expect(effectiveStatus(null, NOW)).toBe('none')
+  })
+})
+
+describe('shouldChoosePlan', () => {
+  /**
+   * Both of these are fixed on the plan page, so both go there. A lock screen
+   * would be a dead end with nothing to press.
+   */
+  it('sends an unstarted or expired owner to pick a plan', () => {
+    expect(shouldChoosePlan('unstarted')).toBe(true)
+    expect(shouldChoosePlan('expired')).toBe(true)
+  })
+
+  it('leaves everyone else where they are', () => {
+    // Pending especially: they have already paid and there is nothing to
+    // choose - sending them back to the plans would invite a second payment.
+    expect(shouldChoosePlan('pending')).toBe(false)
+    expect(shouldChoosePlan('active')).toBe(false)
+    expect(shouldChoosePlan('blocked')).toBe(false)
+    expect(shouldChoosePlan('suspended')).toBe(false)
   })
 })

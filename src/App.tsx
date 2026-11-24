@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { canReach, firstAllowedPath } from './lib/permissions'
+import { shouldChoosePlan } from './lib/subscriptionState'
 import { LanguageProvider } from './context/LanguageContext'
 import ConfirmDialogHost from './components/ConfirmDialog'
 import Layout from './components/Layout'
@@ -123,7 +124,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
       tone: 'bg-slate-100 text-slate-600',
     },
   } as const
-  const currentLock = lockContent[(subscriptionStatus === 'trial' || subscriptionStatus === 'active') ? 'none' : subscriptionStatus as keyof typeof lockContent] || lockContent.none
+  const currentLock = lockContent[subscriptionStatus === 'active' ? 'none' : subscriptionStatus as keyof typeof lockContent] || lockContent.none
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-white">
       <div className="text-center">
@@ -133,10 +134,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     </div>
   )
   if (!user) return <Navigate to="/login" replace />
-  // Expired trial/subscription: send the owner straight to plan selection
-  // instead of a dead-end message - that's the only place they can actually
-  // pay and regain access, so there's nothing useful to show them here.
-  if (subscriptionStatus === 'expired') return <Navigate to="/choose-plan" replace />
+  // Nothing running, whether it never started or it ran out: send the owner
+  // straight to plan selection instead of a dead-end message - that is the
+  // only place they can actually fix it.
+  //
+  // Deliberately NOT for 'pending'. That owner has submitted a payment and is
+  // waiting for approval; sending them back to the plans would invite a
+  // second one.
+  if (shouldChoosePlan(subscriptionStatus)) return <Navigate to="/choose-plan" replace />
   if (subscriptionLocked) return (
     <div className="min-h-screen bg-white flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xl">

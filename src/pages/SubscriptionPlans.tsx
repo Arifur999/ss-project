@@ -229,7 +229,7 @@ export default function SubscriptionPlans() {
   // to is the same question App.tsx asks before it lets anyone past the router,
   // so it is answered from the same value rather than by re-reading the
   // subscription here and possibly disagreeing with it.
-  const hasWorkspaceAccess = subscriptionStatus === 'active' || subscriptionStatus === 'trial'
+  const hasWorkspaceAccess = subscriptionStatus === 'active'
 
   function handleLogoClick() {
     if (hasWorkspaceAccess) navigate('/', { replace: true })

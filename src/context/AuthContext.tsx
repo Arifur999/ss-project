@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { effectiveStatus, type EffectiveStatus } from '../lib/subscriptionState'
 import {
   getMeRequest,
   loginRequest,
@@ -15,7 +16,7 @@ export type UserRole = 'super_admin' | 'owner' | 'manager' | 'sales_staff' | 'ac
 export type SubscriptionStatus = 'pending' | 'trial' | 'active' | 'expired' | 'blocked' | 'suspended'
 export type PlanType = 'free_trial' | 'monthly' | 'yearly'
 export type PlanStatus = 'active' | 'expired' | 'suspended'
-export type EffectiveSubscriptionStatus = SubscriptionStatus | 'none'
+export type EffectiveSubscriptionStatus = EffectiveStatus
 
 // Minimal user shape (replaces the old supabase User object).
 export interface AuthUser {
@@ -119,18 +120,6 @@ const AuthContext = createContext<AuthContextType | null>(null)
 
 export const SUBSCRIPTION_EXPIRED_LOGIN_MESSAGE = 'Your subscription has expired! Please purchase a dynamic renewal plan or request an administrator to grant a free trial extension to regain system access.'
 
-function effectiveSubscriptionStatus(subscription: OwnerSubscription | null): EffectiveSubscriptionStatus {
-  if (!subscription) return 'none'
-  if (subscription.plan_status === 'suspended') return 'suspended'
-  if (subscription.plan_status === 'expired') return 'expired'
-  if (subscription.plan_status === 'active' && subscription.expiry_date && new Date(subscription.expiry_date).getTime() <= Date.now()) return 'expired'
-  if (subscription.plan_status === 'active') return 'active'
-  if (subscription.status === 'pending') return 'pending'
-  if (subscription.status === 'blocked') return 'blocked'
-  if (subscription.status === 'active') return 'active'
-  if (subscription.status === 'trial') return 'active'
-  return subscription.status
-}
 
 /**
  * A note that someone was signed in, kept across reloads.
@@ -377,12 +366,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  const subscriptionStatus = effectiveSubscriptionStatus(subscription)
+  const subscriptionStatus = effectiveStatus(subscription)
   const subscriptionLocked = profile?.role === 'owner' && (
     subscriptionStatus === 'pending' ||
     subscriptionStatus === 'blocked' ||
     subscriptionStatus === 'suspended' ||
     subscriptionStatus === 'expired' ||
+    subscriptionStatus === 'unstarted' ||
     subscriptionStatus === 'none'
   )
   const displayName = profile?.role === 'owner'
