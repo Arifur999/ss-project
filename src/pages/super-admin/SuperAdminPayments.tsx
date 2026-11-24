@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { effectiveStatus } from '../../lib/subscriptionState'
 import { CreditCardIcon as CreditCard, DownloadSimpleIcon as Download, EyeIcon as Eye, EnvelopeSimpleIcon as Mail, MapPinIcon as MapPin, PhoneIcon as Phone, ArrowsClockwiseIcon as RefreshCcw, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -73,7 +74,10 @@ export default function SuperAdminPayments() {
           business: row.owner?.subscription?.business_name || '-',
           address: row.owner?.subscription?.address || '-',
           planType: row.owner?.subscription?.plan_type || '-',
-          planStatus: row.owner?.subscription?.plan_status || '-',
+          // Not the raw column: plan_status is "expired" for an owner whose
+          // payment is sitting in this very list awaiting approval, which is
+          // the most confusing thing it could say here.
+          planStatus: row.owner?.subscription ? effectiveStatus(row.owner.subscription) : '-',
           expiry: formatDate(row.owner?.subscription?.expiry_date) || '-',
           joined: formatDate(row.owner?.created_at) || '-',
         },

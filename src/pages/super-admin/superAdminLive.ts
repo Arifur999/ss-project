@@ -1,5 +1,6 @@
 import { getOwners } from '../../services/admin.services'
 import { formatDate as formatDateUtil } from '../../lib/utils'
+import { effectiveStatus as sharedEffectiveStatus } from '../../lib/subscriptionState'
 
 export type OwnerPlan = 'Trial' | 'Starter' | 'Growth' | 'Enterprise'
 export type OwnerStatus = 'pending' | 'trial' | 'active' | 'expired' | 'blocked' | 'suspended'
@@ -119,21 +120,27 @@ export function formatLastActive(lastActive?: string | null) {
   return 'Active just now'
 }
 
-export function effectiveStatus(owner: Pick<OwnerSubscriptionRow, 'status' | 'trial_end' | 'active_until' | 'plan_status' | 'expiry_date'>): OwnerStatus {
-  if (owner.plan_status === 'suspended') return 'suspended'
-  if (owner.plan_status === 'expired') return 'expired'
-  if (owner.plan_status === 'active') {
-    if (owner.expiry_date && new Date(owner.expiry_date).getTime() < Date.now()) return 'expired'
-    return 'active'
-  }
-  if (owner.status === 'pending') return 'pending'
-  if (owner.status === 'blocked') return 'blocked'
-  if (owner.status === 'active') {
-    if (owner.active_until && new Date(owner.active_until).getTime() < Date.now()) return 'expired'
-    return 'active'
-  }
-  if (owner.status === 'trial') return 'active'
-  return owner.status
+/**
+ * What the super admin's lists call an owner.
+ *
+ * A thin wrapper over lib/subscriptionState rather than a second copy of the
+ * rules. It WAS a second copy, carrying the same ordering mistake: it read
+ * plan_status before status, so an owner who had submitted a payment and was
+ * waiting for this very admin to approve it appeared as "expired". Fixing the
+ * owner-facing copy alone left this one still saying it, which is why the
+ * problem kept coming back after each fix.
+ *
+ * "unstarted" is reported as "pending" here because these lists answer one
+ * question for an administrator - is there anything to do about this owner -
+ * and both states mean "not paying yet, nothing to approve". The owner's own
+ * screens draw the finer distinction, because for them the two have different
+ * next steps.
+ */
+export function effectiveStatus(
+  owner: Pick<OwnerSubscriptionRow, 'status' | 'trial_end' | 'active_until' | 'plan_status' | 'expiry_date'>,
+): OwnerStatus {
+  const state = sharedEffectiveStatus(owner)
+  return state === 'unstarted' || state === 'none' ? 'pending' : state
 }
 
 export function isOwnerSubscriptionTableMissing(error: any) {
