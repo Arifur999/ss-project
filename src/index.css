@@ -256,6 +256,12 @@
   .badge-blue {
     @apply bg-brand-blue-soft text-brand-blue text-xs font-medium px-2 py-0.5 rounded-full;
   }
+  /* "Nothing is wrong and nothing is owed" - an account that simply has not
+     started yet. Deliberately quiet: orange here would read as a warning and
+     send someone looking for work that isn't there. */
+  .badge-slate {
+    @apply bg-neutral-100 text-slate-600 text-xs font-medium px-2 py-0.5 rounded-full;
+  }
 }
 
 @page {
