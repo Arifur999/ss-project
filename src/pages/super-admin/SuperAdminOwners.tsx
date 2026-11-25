@@ -4,11 +4,12 @@ import toast from 'react-hot-toast'
 import Modal from '../../components/Modal'
 import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
-import { LiveOwner, OwnerPlan, OwnerStatus, PlanType, daysLeft, formatDate, formatLastActive, isOwnerOnline, loadOwners, planTypeLabel, registeredDays } from './superAdminLive'
+import { LiveOwner, OwnerPlan, OwnerStatus, PlanType, daysLeft, formatDate, formatLastActive, isOwnerOnline, loadOwners, planTypeLabel, registeredDays, statusLabel } from './superAdminLive'
 import { grantTrialExtension, updateOwnerSubscription } from '../../services/admin.services'
 import { toISODate } from '../../lib/utils'
 
 const statusClass: Record<OwnerStatus, string> = {
+  unstarted: 'badge-slate',
   pending: 'badge-orange',
   active: 'badge-green',
   trial: 'badge-blue',
@@ -22,7 +23,18 @@ const manualPlanOptions: Array<{ value: PlanType; label: string; legacyPlan: Own
   { value: 'monthly', label: 'Monthly', legacyPlan: 'Starter', months: 1 },
   { value: 'yearly', label: 'Yearly', legacyPlan: 'Enterprise', months: 12 },
 ]
-const statusOptions: OwnerStatus[] = ['pending', 'active', 'suspended', 'blocked', 'expired', 'trial']
+// Two different lists, because they answer two different questions.
+//
+// The filter asks "show me the owners who look like this", so it carries every
+// state a badge can show, derived ones included.
+const filterOptions: OwnerStatus[] = ['unstarted', 'pending', 'active', 'suspended', 'blocked', 'expired', 'trial']
+
+// The edit form WRITES its value to the subscription, so it may only offer the
+// five the database stores (SubscriptionStatus in the Prisma schema). It used
+// to offer "suspended" as well, which the API rejects - suspension lives on
+// plan_status, not status - so that option could only ever produce an error.
+// "unstarted" is likewise not storable: it is what the dates say, not a flag.
+const editableStatusOptions: OwnerStatus[] = ['pending', 'active', 'blocked', 'expired', 'trial']
 
 type OwnerEditForm = {
   business: string
@@ -249,7 +261,7 @@ export default function SuperAdminOwners() {
           </div>
           <select className="input" value={statusFilter} onChange={event => setStatusFilter(event.target.value as 'all' | OwnerStatus)}>
             <option value="all">All statuses</option>
-            {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
+            {filterOptions.map(state => <option key={state} value={state}>{statusLabel(state)}</option>)}
           </select>
         </div>
       </div>
@@ -299,7 +311,7 @@ export default function SuperAdminOwners() {
                       <p className="text-xs text-slate-400">{formatDate(owner.expiryDate)}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <span className={statusClass[owner.effectiveStatus]}>{owner.effectiveStatus}</span>
+                      <span className={statusClass[owner.effectiveStatus]}>{statusLabel(owner.effectiveStatus)}</span>
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-700">{formatDate(owner.startDate)}</p>
@@ -400,7 +412,7 @@ export default function SuperAdminOwners() {
               <label>
                 <span className="label">Status</span>
                 <select className="input" value={editForm.status} onChange={event => setEditForm({ ...editForm, status: event.target.value as OwnerStatus })}>
-                  {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
+                  {editableStatusOptions.map(state => <option key={state} value={state}>{statusLabel(state)}</option>)}
                 </select>
               </label>
               <label>
