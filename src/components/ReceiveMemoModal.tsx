@@ -44,6 +44,10 @@ export default function ReceiveMemoModal({
   const [note, setNote] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
+  // Most deliveries have nothing to say about them, so the box is out of the
+  // way until it is wanted - and back in view by itself once there is a note
+  // in it, because a note nobody can see is a note nobody will correct.
+  const [noteOpen, setNoteOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
   /** purchase_item id -> what is being received on it, as typed. */
@@ -69,7 +73,7 @@ export default function ReceiveMemoModal({
     setSupplier(startWith[0]?.supplier || '')
     setDate(todayISO())
     setVehicle(''); setDriverName(''); setDriverPhone(''); setReceiver(''); setNote('')
-    setCode(''); setError('')
+    setCode(''); setError(''); setNoteOpen(false)
     // startWith is a fresh array on every render of the parent; its contents
     // are what matter, so the ids are the dependency rather than the array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,6 +88,9 @@ export default function ReceiveMemoModal({
   )
 
   const employee = employees.find(row => String(row.name) === receiver)
+
+  /** Open on request, and open anyway once something has been typed into it. */
+  const showNote = noteOpen || !!note
 
   /**
    * The codes this supplier still owes, each with how many.
@@ -206,7 +213,17 @@ export default function ReceiveMemoModal({
         <p className="-mt-2 mb-4 text-sm text-slate-500">{t('rcv_subtitle')}</p>
 
         <section className="mb-5">
-          <h4 className="mb-3 text-sm font-semibold text-slate-700">{t('rcv_memoInfo')}</h4>
+          <div className="mb-3 flex items-center justify-between">
+            <h4 className="text-sm font-semibold text-slate-700">{t('rcv_memoInfo')}</h4>
+            <button
+              type="button"
+              aria-expanded={showNote}
+              className="text-xs font-semibold text-brand-blue hover:underline"
+              onClick={() => setNoteOpen(!showNote)}
+            >
+              {note ? t('rcv_editNote') : t('rcv_addNote')}
+            </button>
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label>
               <span className="label">{t('rcv_date')} *</span>
@@ -242,10 +259,18 @@ export default function ReceiveMemoModal({
               <span className="label">{t('rcv_receiverPhone')}</span>
               <input className="input h-10" readOnly value={employee?.phone || ''} placeholder={t('rcv_autoFill')} />
             </label>
-            <label>
-              <span className="label">{t('common_note')}</span>
-              <input className="input h-10" placeholder={t('rcv_notePh')} value={note} onChange={event => setNote(event.target.value)} />
-            </label>
+            {showNote && (
+              <label className="sm:col-span-2">
+                <span className="label">{t('common_note')}</span>
+                <input
+                  className="input h-10"
+                  autoFocus
+                  placeholder={t('rcv_notePh')}
+                  value={note}
+                  onChange={event => setNote(event.target.value)}
+                />
+              </label>
+            )}
           </div>
         </section>
 

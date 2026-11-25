@@ -1163,5 +1163,7 @@
   "rlg_memoTotal": "মেমোর মোট",
   "rlg_signReceiver": "গ্রহণকারী",
   "rlg_signSupplier": "সাপ্লায়ার / বাহক",
-  "rlg_printPreview": "প্রিন্ট প্রিভিউ"
+  "rlg_printPreview": "প্রিন্ট প্রিভিউ",
+  "rcv_addNote": "নোট যোগ করুন",
+  "rcv_editNote": "নোট এডিট"
 }

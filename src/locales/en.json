@@ -1163,5 +1163,7 @@
   "rlg_memoTotal": "Memo total",
   "rlg_signReceiver": "Received by",
   "rlg_signSupplier": "Supplier / Carrier",
-  "rlg_printPreview": "Print preview"
+  "rlg_printPreview": "Print preview",
+  "rcv_addNote": "Add Note",
+  "rcv_editNote": "Edit Note"
 }
