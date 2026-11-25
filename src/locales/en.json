@@ -1162,5 +1162,6 @@
   "rlg_poNo": "Purchase Order No",
   "rlg_memoTotal": "Memo total",
   "rlg_signReceiver": "Received by",
-  "rlg_signSupplier": "Supplier / Carrier"
+  "rlg_signSupplier": "Supplier / Carrier",
+  "rlg_printPreview": "Print preview"
 }

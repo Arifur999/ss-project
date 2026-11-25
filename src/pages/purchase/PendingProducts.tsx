@@ -9,9 +9,9 @@ import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
 import TableSkeleton from '../../components/TableSkeleton'
 import ReceiveMemoModal from '../../components/ReceiveMemoModal'
+import PrintPreviewModal, { type PrintPreviewData } from '../../components/PrintPreviewModal'
 import { supabase } from '../../lib/supabase'
 import { useLang } from '../../context/LanguageContext'
-import { printTable } from '../../lib/printTable'
 import { inPeriod, type Period } from '../../lib/periodFilter'
 import PeriodFilter from '../../components/PeriodFilter'
 import {
@@ -50,6 +50,7 @@ export default function PendingProducts() {
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [touchedGroups, setTouchedGroups] = useState(false)
   const [receiving, setReceiving] = useState<PendingLine[] | null>(null)
+  const [preview, setPreview] = useState<PrintPreviewData | null>(null)
 
   useEffect(() => { void load() }, [])
 
@@ -107,10 +108,17 @@ export default function PendingProducts() {
     setOpen(next)
   }
 
-  function print() {
-    printTable({
+  /**
+   * The sheet, as it will print.
+   *
+   * Built here and shown first, because what this page prints is a filtered
+   * view and the mistake it invites is printing the wrong slice.
+   */
+  function buildPreview(): PrintPreviewData {
+    const tabLabel = status === 'all' ? '' : status === 'partial' ? t('pending_tabPartial') : t('pending_tabPending')
+    return {
       title: t('pending_title'),
-      subtitle: [supplier || t('pending_allSuppliers'), query ? `"${query}"` : ''].filter(Boolean).join(' · '),
+      filter: [supplier || t('pending_allSuppliers'), tabLabel, query ? `"${query}"` : ''].filter(Boolean).join(' · '),
       columns: [
         { label: '#' },
         { label: t('purchase_colSupplier') },
@@ -139,7 +147,8 @@ export default function PendingProducts() {
         `${t('pending_qtyTotal')}: ${totals.qty}`, '', '', '', '', '', '',
         String(totals.qty), '', formatCurr(totals.value),
       ],
-    })
+      foot: `${t('pending_qtyTotal')}: ${totals.qty} · ${t('pending_valueTotal')}: ${formatCurr(totals.value)}`,
+    }
   }
 
   const tabs: Array<{ key: 'all' | 'pending' | 'partial'; label: string }> = [
@@ -196,7 +205,7 @@ export default function PendingProducts() {
             <span className="whitespace-nowrap text-sm text-slate-600">
               {t('pending_valueTotal')}: <b className="tabular-nums text-slate-900">{formatCurr(totals.value)}</b>
             </span>
-            <button type="button" className="btn-secondary h-10" onClick={print}>
+            <button type="button" className="btn-secondary h-10" onClick={() => setPreview(buildPreview())}>
               <Printer size={16} /> {t('supplier_print')}
             </button>
             <button type="button" className="btn-primary h-10" onClick={() => setReceiving([])}>
@@ -327,6 +336,8 @@ export default function PendingProducts() {
           </section>
         )
       })}
+
+      <PrintPreviewModal data={preview} onClose={() => setPreview(null)} />
 
       <ReceiveMemoModal
         isOpen={receiving !== null}

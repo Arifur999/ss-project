@@ -9,9 +9,10 @@ import TableScroller from '../../components/TableScroller'
 import TableSkeleton from '../../components/TableSkeleton'
 import PeriodFilter from '../../components/PeriodFilter'
 import { confirmAction } from '../../components/ConfirmDialog'
+import PrintPreviewModal, { type PrintPreviewData } from '../../components/PrintPreviewModal'
 import { NoValue } from '../../components/CellValue'
 import { useLang } from '../../context/LanguageContext'
-import { openPrintDialog, printTable } from '../../lib/printTable'
+import { openPrintDialog } from '../../lib/printTable'
 import { inPeriod, type Period } from '../../lib/periodFilter'
 import { readRememberedBusinessContact, readRememberedBusinessName } from '../../lib/businessBrand'
 import {
@@ -43,6 +44,7 @@ export default function ReceiveLedger() {
   const [to, setTo] = useState('')
   const [viewing, setViewing] = useState<MemoRow | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [preview, setPreview] = useState<PrintPreviewData | null>(null)
 
   useEffect(() => { void load() }, [])
 
@@ -89,13 +91,14 @@ export default function ReceiveLedger() {
     }
   }
 
-  function printList() {
+  /** The sheet, as it will print - shown first, so the wrong slice is not. */
+  function buildPreview(): PrintPreviewData {
     const filterLine = [supplier || t('pending_allSuppliers'), query ? `"${query}"` : ''].filter(Boolean).join(' · ')
 
     if (view === 'items') {
-      printTable({
+      return {
         title: `${t('rlg_title')} · ${t('rlg_tabItems')}`,
-        subtitle: filterLine,
+        filter: filterLine,
         columns: [
           { label: t('rlg_colMemo') }, { label: t('common_date') }, { label: t('purchase_colSupplier') },
           { label: t('rlg_colCode') }, { label: t('purchase_colProduct') },
@@ -110,13 +113,13 @@ export default function ReceiveLedger() {
           `${t('rlg_products')}: ${itemTotals.products}`, '', '', '', '',
           String(itemTotals.qty), formatCurr(itemTotals.amount), '',
         ],
-      })
-      return
+        foot: `${t('rlg_products')}: ${itemTotals.products} · ${t('purchase_colQty')}: ${itemTotals.qty}`,
+      }
     }
 
-    printTable({
+    return {
       title: t('rlg_title'),
-      subtitle: filterLine,
+      filter: filterLine,
       columns: [
         { label: '#' }, { label: t('common_date') }, { label: t('pending_colPo') },
         { label: t('purchase_colSupplier') }, { label: t('rlg_colVehicle') },
@@ -131,7 +134,8 @@ export default function ReceiveLedger() {
         `${t('rlg_memos')}: ${totals.memos}`, '', '', '', '', '',
         String(totals.qty), formatCurr(totals.amount), '',
       ],
-    })
+      foot: `${t('rlg_memos')}: ${totals.memos} · ${t('purchase_colQty')}: ${totals.qty} · ${t('rlg_colAmount')}: ${formatCurr(totals.amount)}`,
+    }
   }
 
   return (
@@ -196,7 +200,7 @@ export default function ReceiveLedger() {
                 <span>{t('purchase_colQty')}: <b className="tabular-nums text-slate-900">{itemTotals.qty}</b></span>
               </>
             )}
-            <button type="button" className="btn-primary h-10" onClick={printList}>
+            <button type="button" className="btn-primary h-10" onClick={() => setPreview(buildPreview())}>
               <Printer size={16} /> {t('supplier_print')}
             </button>
           </div>
@@ -314,6 +318,8 @@ export default function ReceiveLedger() {
           </table>
         )}
       </TableScroller>
+
+      <PrintPreviewModal data={preview} onClose={() => setPreview(null)} />
 
       {viewing && <MemoSheet row={viewing} onClose={() => setViewing(null)} />}
     </div>

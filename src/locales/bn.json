@@ -1162,5 +1162,6 @@
   "rlg_poNo": "ক্রয় অর্ডার নং",
   "rlg_memoTotal": "মেমোর মোট",
   "rlg_signReceiver": "গ্রহণকারী",
-  "rlg_signSupplier": "সাপ্লায়ার / বাহক"
+  "rlg_signSupplier": "সাপ্লায়ার / বাহক",
+  "rlg_printPreview": "প্রিন্ট প্রিভিউ"
 }
