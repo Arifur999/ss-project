@@ -41,3 +41,31 @@ export const createSupplierPayment = (payload: any) => http.post<any>('/supplier
 export const updateSupplierPayment = (id: string, payload: any) => http.patch<any>(`/supplier-payments/${id}`, payload)
 export const deleteSupplierPayment = (id: string, recycle?: RecycleMeta) =>
   http.delete<any>(`/supplier-payments/${id}`, { recycle })
+
+// ---------- Receive memos ----------
+/**
+ * One delivery: a lorry from one supplier, settling lines on one or more
+ * purchase orders. Written by Pending Products, read by the Receive Ledger.
+ *
+ * Not through the supabase shim: this creates stock, FIFO batches and history
+ * rows in one server transaction, which is the same reason sale save and
+ * purchase receive bypass it.
+ */
+export const getReceiveMemos = () => http.get<any[]>('/purchases/receive-memos')
+
+export interface ReceiveMemoPayload {
+  date: string
+  vehicle_no?: string
+  driver_name?: string
+  driver_phone?: string
+  receiver_name: string
+  receiver_phone?: string
+  notes?: string
+  lines: Array<{ purchase_item_id: string; qty: number }>
+}
+
+export const createReceiveMemo = (payload: ReceiveMemoPayload) =>
+  http.post<any>('/purchases/receive-memos', payload)
+
+export const deleteReceiveMemo = (memoId: string) =>
+  http.delete<any>(`/purchases/receive-memos/${memoId}`)
