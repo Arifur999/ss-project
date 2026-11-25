@@ -5,10 +5,11 @@ import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
 import { resetOwnerData } from '../../services/admin.services'
 import {
-  LiveOwner, OwnerStatus, daysLeft, formatDate, formatLastActive, loadOwners, planTypeLabel, registeredDays,
+  LiveOwner, OwnerStatus, daysLeft, formatDate, formatLastActive, loadOwners, planTypeLabel, registeredDays, statusLabel,
 } from './superAdminLive'
 
 const statusClass: Record<OwnerStatus, string> = {
+  unstarted: 'badge-slate',
   pending: 'badge-orange',
   active: 'badge-green',
   trial: 'badge-blue',
@@ -116,7 +117,7 @@ export default function SuperAdminManageOwners() {
                       <td className={`whitespace-nowrap px-4 py-2.5 text-right font-semibold ${remaining < 0 ? 'text-brand-red' : remaining <= 3 ? 'text-brand-blue' : 'text-slate-700'}`}>
                         {remaining < 0 ? 'Expired' : `${remaining} days`}
                       </td>
-                      <td className="px-4 py-2.5 text-center"><span className={statusClass[owner.effectiveStatus]}>{owner.effectiveStatus}</span></td>
+                      <td className="px-4 py-2.5 text-center"><span className={statusClass[owner.effectiveStatus]}>{statusLabel(owner.effectiveStatus)}</span></td>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center justify-center gap-1">
                           <button onClick={() => setDetail(owner)} title="View details" className="rounded-md border border-slate-200 bg-slate-100 p-1.5 text-slate-700 hover:bg-slate-200">
@@ -146,7 +147,7 @@ export default function SuperAdminManageOwners() {
             <div className="mb-4 flex items-start justify-between">
               <div>
                 <h3 className="text-lg font-black text-slate-950">{detail.business || detail.name}</h3>
-                <span className={statusClass[detail.effectiveStatus]}>{detail.effectiveStatus}</span>
+                <span className={statusClass[detail.effectiveStatus]}>{statusLabel(detail.effectiveStatus)}</span>
               </div>
               <button onClick={() => setDetail(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18} /></button>
             </div>
@@ -157,7 +158,7 @@ export default function SuperAdminManageOwners() {
               <Detail label="Phone" value={detail.phone} />
               <Detail label="Address" value={detail.address || '-'} full />
               <Detail label="Active plan" value={planTypeLabel(detail.planType)} />
-              <Detail label="Plan status" value={detail.effectiveStatus} />
+              <Detail label="Plan status" value={statusLabel(detail.effectiveStatus)} />
               <Detail label="Days using" value={`${registeredDays(detail.joinedAt)} days`} />
               <Detail label="Days left" value={daysLeft(detail.expiryDate) < 0 ? 'Expired' : `${daysLeft(detail.expiryDate)} days`} />
               <Detail label="Start date" value={formatDate(detail.startDate)} />
