@@ -50,6 +50,8 @@ const SupplierReport = lazyWithReload(() => import('./pages/purchase/SupplierRep
 const PurchaseHistory = lazyWithReload(() => import('./pages/purchase/PurchaseHistory'))
 const PurchaseLedger = lazyWithReload(() => import('./pages/purchase/PurchaseLedger'))
 const DraftPurchaseOrders = lazyWithReload(() => import('./pages/purchase/DraftPurchaseOrders'))
+const PendingProducts = lazyWithReload(() => import('./pages/purchase/PendingProducts'))
+const ReceiveLedger = lazyWithReload(() => import('./pages/purchase/ReceiveLedger'))
 const DraftSales = lazyWithReload(() => import('./pages/sales/DraftSales'))
 const Inventory = lazyWithReload(() => import('./pages/Inventory'))
 const Sales = lazyWithReload(() => import('./pages/Sales'))
@@ -259,6 +261,8 @@ function AppRoutes() {
         <Route path="/purchase/orders" element={<PurchaseOrders />} />
         <Route path="/purchase/ledger" element={<PurchaseLedger />} />
         <Route path="/purchase/drafts" element={<DraftPurchaseOrders />} />
+        <Route path="/purchase/pending-products" element={<PendingProducts />} />
+        <Route path="/purchase/receive-ledger" element={<ReceiveLedger />} />
         <Route path="/purchase/product-received" element={<ProductReceived />} />
         <Route path="/purchase/payments" element={<SupplierPayments />} />
         <Route path="/purchase/suppliers" element={<SupplierDashboard />} />

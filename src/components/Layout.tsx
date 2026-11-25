@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { WrenchIcon as Wrench, GaugeIcon as Gauge, BankIcon as Bank, HandshakeIcon as Handshake, HandCoinsIcon as HandCoins,
   ReceiptIcon as Receipt, ArmchairIcon as Armchair, WarehouseIcon as Warehouse, ShoppingBagIcon as ShoppingBag,
   UsersThreeIcon as UsersThree, ChartLineUpIcon as ChartLineUp, RecycleIcon as Recycle,
-  IdentificationBadgeIcon as IdentificationBadge, SquaresFourIcon as LayoutDashboard, GearSixIcon as Settings, WalletIcon as Wallet, TrendUpIcon as TrendingUp, ArrowsLeftRightIcon as ArrowLeftRight, CreditCardIcon as CreditCard, PackageIcon as Package, ShoppingCartSimpleIcon as ShoppingCart, CubeIcon as Boxes, UsersIcon as Users, ChartBarIcon as BarChart3, CalendarBlankIcon as Calendar, SignOutIcon as LogOut, CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight, ListIcon as Menu, XIcon as X, FileTextIcon as FileText, BuildingsIcon as Building2, GlobeIcon as Globe, BriefcaseIcon as Briefcase, PlusIcon as Plus, BookOpenIcon as BookOpen, TrashIcon as Trash2, ShieldCheckIcon as ShieldCheck, BellIcon as Bell, PulseIcon as Activity, MegaphoneIcon as Megaphone, FileTextIcon as FileBarChart, SparkleIcon as Sparkles, UserCheckIcon as UserCheck, UserMinusIcon as UserX, ChatTextIcon as MessageSquareText, TargetIcon as Target, UserGearIcon as UserCog, TruckIcon as Truck, TagIcon as Tag, PlayCircleIcon as PlayCircle } from '@phosphor-icons/react'
+  IdentificationBadgeIcon as IdentificationBadge, SquaresFourIcon as LayoutDashboard, GearSixIcon as Settings, WalletIcon as Wallet, TrendUpIcon as TrendingUp, ArrowsLeftRightIcon as ArrowLeftRight, CreditCardIcon as CreditCard, PackageIcon as Package, ShoppingCartSimpleIcon as ShoppingCart, CubeIcon as Boxes, UsersIcon as Users, ChartBarIcon as BarChart3, CalendarBlankIcon as Calendar, SignOutIcon as LogOut, CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight, ListIcon as Menu, XIcon as X, FileTextIcon as FileText, BuildingsIcon as Building2, GlobeIcon as Globe, BriefcaseIcon as Briefcase, PlusIcon as Plus, BookOpenIcon as BookOpen, TrashIcon as Trash2, ShieldCheckIcon as ShieldCheck, BellIcon as Bell, PulseIcon as Activity, MegaphoneIcon as Megaphone, FileTextIcon as FileBarChart, SparkleIcon as Sparkles, UserCheckIcon as UserCheck, UserMinusIcon as UserX, ChatTextIcon as MessageSquareText, TargetIcon as Target, UserGearIcon as UserCog, TruckIcon as Truck, TagIcon as Tag, PlayCircleIcon as PlayCircle, ClipboardTextIcon as ClipboardText } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { canReach } from '../lib/permissions'
 import RequirePage from './RequirePage'
@@ -130,9 +130,14 @@ export default function Layout() {
     {
       key: 'purchase', label: 'Purchase', icon: <ShoppingCart size={18} weight="duotone" />,
       children: [
-        { key: 'purchOrders', label: t('nav_purchase', 'Purchase'), icon: <ShoppingCart size={16} />, path: '/purchase/orders' },
+        // Its own key, not nav_purchase: that one is the Purchase GROUP's word
+        // and is used elsewhere, so renaming this entry through it would have
+        // renamed the group too.
+        { key: 'purchOrders', label: t('nav_newPurchase', 'New Purchase'), icon: <ShoppingCart size={16} />, path: '/purchase/orders' },
         { key: 'purchDrafts', label: t('nav_draftPurchase', 'Draft Purchase'), icon: <FileText size={16} />, path: '/purchase/drafts' },
         { key: 'purchaseLedger', label: t('nav_invoiceLedger', 'Invoice Ledger'), icon: <FileText size={16} />, path: '/purchase/ledger' },
+        { key: 'pendingProducts', label: t('nav_pendingProducts', 'Pending Products'), icon: <Package size={16} />, path: '/purchase/pending-products' },
+        { key: 'receiveLedger', label: t('nav_receiveLedger', 'Receive Ledger'), icon: <ClipboardText size={16} />, path: '/purchase/receive-ledger' },
         { key: 'productReceived', label: t('nav_productReceived'), icon: <Package size={16} />, path: '/purchase/product-received' },
         { key: 'purchaseHistory', label: t('nav_productHistory', 'Product History'), icon: <BookOpen size={16} />, path: '/purchase/history' },
       ],
