@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { Lang, useLang } from '../context/LanguageContext'
 import { useBusinessBrandName } from '../lib/businessBrand'
 import OtpVerifyForm from '../components/OtpVerifyForm'
+import { normalizeBdPhone } from '../lib/bdPhone'
 import AuthShell from '../components/AuthShell'
 import { trackCompleteRegistration } from '../lib/pixel'
 
@@ -103,6 +104,16 @@ export default function Register() {
       toast.error(lang === 'bn' ? 'এই ঘরটি পূরণ করুন!' : 'This field is required!')
       return
     }
+    // Eleven digits, checked here as well as on the server - the server is
+    // what protects the database, but the owner should be told beside the
+    // field rather than by a rejected submission.
+    const phone = normalizeBdPhone(form.phone)
+    if (!phone) {
+      toast.error(lang === 'bn'
+        ? 'ফোন নম্বর ১১ ডিজিটের হতে হবে এবং ০১ দিয়ে শুরু হবে (যেমন ০১৭১২৩৪৫৬৭৮)'
+        : 'Phone number must be 11 digits and start with 01 (for example 01712345678)')
+      return
+    }
     if (form.password.length < 8) {
       toast.error(lang === 'bn' ? 'পাসওয়ার্ড অন্তত ৮ অক্ষর' : 'Password must be at least 8 characters')
       return
@@ -117,7 +128,7 @@ export default function Register() {
       const { error, needsEmailConfirmation, email: pendingEmail } = await registerOwner({
         fullName: form.fullName.trim(),
         businessName: form.businessName.trim(),
-        phone: form.phone.trim(),
+        phone,
         email: form.email.trim(),
         address: form.address.trim(),
         password: form.password,
