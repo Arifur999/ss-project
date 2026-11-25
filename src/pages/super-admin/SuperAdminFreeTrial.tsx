@@ -4,10 +4,11 @@ import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
 import { confirmAction } from '../../components/ConfirmDialog'
-import { LiveOwner, OwnerStatus, daysLeft, formatDate, loadOwners } from './superAdminLive'
+import { LiveOwner, OwnerStatus, daysLeft, formatDate, loadOwners, statusLabel } from './superAdminLive'
 import { grantTrialExtension, updateOwnerSubscription } from '../../services/admin.services'
 
 const statusClass: Record<OwnerStatus, string> = {
+  unstarted: 'badge-slate',
   pending: 'badge-orange',
   active: 'badge-green',
   trial: 'badge-blue',
@@ -139,7 +140,7 @@ export default function SuperAdminFreeTrial() {
                       {remaining < 0 ? 'Expired' : `${remaining} day${remaining === 1 ? '' : 's'}`}
                     </td>
                     <td className="py-2.5 px-4 text-center">
-                      <span className={statusClass[owner.effectiveStatus]}>{owner.effectiveStatus}</span>
+                      <span className={statusClass[owner.effectiveStatus]}>{statusLabel(owner.effectiveStatus)}</span>
                     </td>
                     <td className="py-2.5 px-4">
                       <div className="flex items-center justify-center gap-1">
