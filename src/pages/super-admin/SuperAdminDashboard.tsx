@@ -4,7 +4,7 @@ import PolarAreaChart from '../../components/PolarAreaChart'
 import { WarningIcon as AlertTriangle, ProhibitIcon as Ban, CheckCircleIcon as CheckCircle2, CreditCardIcon as CreditCard, ArrowsClockwiseIcon as RefreshCw, ShieldCheckIcon as ShieldCheck, TimerIcon as TimerOff, TrendUpIcon as TrendingUp, UsersIcon as Users, WalletIcon as Wallet } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
-import { LiveOwner, OwnerStatus, daysLeft, formatDate, loadOwners } from './superAdminLive'
+import { LiveOwner, OwnerStatus, daysLeft, formatDate, loadOwners, statusLabel } from './superAdminLive'
 import { updateOwnerSubscription } from '../../services/admin.services'
 import { getPlatformSummary } from '../../services/platformFinance.services'
 import { NoValue } from '../../components/CellValue'
@@ -24,6 +24,7 @@ function withoutExpiryDate(payload: Record<string, any>) {
 }
 
 const statusClass: Record<OwnerStatus, string> = {
+  unstarted: 'badge-slate',
   pending: 'badge-orange',
   active: 'badge-green',
   trial: 'badge-blue',
@@ -33,6 +34,7 @@ const statusClass: Record<OwnerStatus, string> = {
 }
 
 const statusColors: Record<OwnerStatus, string> = {
+  unstarted: '#94a3b8',
   pending: '#f59e0b',
   active: '#1D9E75',
   trial: '#334155',
@@ -114,8 +116,8 @@ export default function SuperAdminDashboard() {
     }
   }, [owners])
 
-  const statusChart = (['pending', 'active', 'expired', 'blocked'] as OwnerStatus[]).map(status => ({
-    name: status.charAt(0).toUpperCase() + status.slice(1),
+  const statusChart = (['unstarted', 'pending', 'active', 'expired', 'blocked'] as OwnerStatus[]).map(status => ({
+    name: statusLabel(status).charAt(0).toUpperCase() + statusLabel(status).slice(1),
     value: owners.filter(owner => owner.effectiveStatus === status).length,
     color: statusColors[status],
   }))
@@ -134,7 +136,7 @@ export default function SuperAdminDashboard() {
 
   const cards = [
     { title: 'Total Owners', value: String(summary.total), hint: 'Registered owner accounts', icon: <Users size={18} />, tone: 'blue' },
-    { title: 'Pending Requests', value: String(summary.pending), hint: 'Waiting for approval', icon: <Users size={18} />, tone: 'orange' },
+    { title: 'Pending Requests', value: String(summary.pending), hint: 'Payment sent, waiting for your approval', icon: <Users size={18} />, tone: 'orange' },
     { title: 'Active Owners', value: String(summary.active), hint: 'Approved owner accounts', icon: <ShieldCheck size={18} />, tone: 'green' },
     { title: 'Blocked Owners', value: String(summary.blocked), hint: 'Manually blocked access', icon: <TimerOff size={18} />, tone: 'red' },
     { title: 'Expired Owners', value: String(summary.expired), hint: `${summary.expiringSoon} expiring soon`, icon: <CreditCard size={18} />, tone: 'orange' },
@@ -343,7 +345,7 @@ function OwnerTable({
                   <p className="text-xs text-slate-500">{owner.name} - {owner.email}</p>
                 </td>
                 <td className="px-4 py-3 text-slate-600">{owner.plan}</td>
-                <td className="px-4 py-3"><span className={statusClass[owner.effectiveStatus]}>{owner.effectiveStatus}</span></td>
+                <td className="px-4 py-3"><span className={statusClass[owner.effectiveStatus]}>{statusLabel(owner.effectiveStatus)}</span></td>
                 <td className="px-4 py-3 text-slate-600">{formatDate(owner.joinedAt)}</td>
                 <td className="px-4 py-3 text-slate-600">{formatDate(owner.activeUntil)}</td>
                 {showActions && (
