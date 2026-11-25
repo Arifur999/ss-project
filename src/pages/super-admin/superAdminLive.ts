@@ -3,7 +3,7 @@ import { formatDate as formatDateUtil } from '../../lib/utils'
 import { effectiveStatus as sharedEffectiveStatus } from '../../lib/subscriptionState'
 
 export type OwnerPlan = 'Trial' | 'Starter' | 'Growth' | 'Enterprise'
-export type OwnerStatus = 'pending' | 'trial' | 'active' | 'expired' | 'blocked' | 'suspended'
+export type OwnerStatus = 'unstarted' | 'pending' | 'trial' | 'active' | 'expired' | 'blocked' | 'suspended'
 export type PlanType = 'free_trial' | 'monthly' | 'yearly'
 export type PlanStatus = 'active' | 'expired' | 'suspended'
 
@@ -130,17 +130,43 @@ export function formatLastActive(lastActive?: string | null) {
  * owner-facing copy alone left this one still saying it, which is why the
  * problem kept coming back after each fix.
  *
- * "unstarted" is reported as "pending" here because these lists answer one
- * question for an administrator - is there anything to do about this owner -
- * and both states mean "not paying yet, nothing to approve". The owner's own
- * screens draw the finer distinction, because for them the two have different
- * next steps.
+ * "unstarted" and "pending" are kept apart, though both mean the owner is not
+ * paying yet. Folding them together was the next wrong answer: it printed
+ * "pending" on every account that had merely signed up, and on this screen
+ * "pending" means one specific thing - money has been sent and is waiting for
+ * this administrator to approve it. An owner who never opened a plan has
+ * nothing to approve, and saying otherwise sends the admin hunting for a
+ * payment that was never made.
  */
 export function effectiveStatus(
   owner: Pick<OwnerSubscriptionRow, 'status' | 'trial_end' | 'active_until' | 'plan_status' | 'expiry_date'>,
 ): OwnerStatus {
   const state = sharedEffectiveStatus(owner)
-  return state === 'unstarted' || state === 'none' ? 'pending' : state
+  // "none" cannot reach here - loadOwners drops rows with no subscription at
+  // all - but if it ever did it is the same situation: nothing has started.
+  return state === 'none' ? 'unstarted' : state
+}
+
+/**
+ * The words that go on the badge.
+ *
+ * The state names are written for code. Two of them read, to someone running
+ * the platform, as something other than what they mean - "unstarted" is not a
+ * word anybody uses, and a bare "pending" does not say pending WHAT - so the
+ * badge never prints a state name as it stands.
+ */
+const STATUS_LABELS: Record<OwnerStatus, string> = {
+  unstarted: 'no plan yet',
+  pending: 'payment pending',
+  trial: 'trial',
+  active: 'active',
+  expired: 'expired',
+  blocked: 'blocked',
+  suspended: 'suspended',
+}
+
+export function statusLabel(state: OwnerStatus): string {
+  return STATUS_LABELS[state] || state
 }
 
 export function isOwnerSubscriptionTableMissing(error: any) {

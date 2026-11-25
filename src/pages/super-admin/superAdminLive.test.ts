@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { effectiveStatus } from './superAdminLive'
+import { effectiveStatus, statusLabel } from './superAdminLive'
 
 /**
  * The super admin's lists had their own copy of the rule that decides what an
@@ -39,15 +39,49 @@ describe('effectiveStatus for the super admin lists', () => {
   })
 
   /**
-   * A fresh signup has never run a plan. To an administrator that is the same
-   * answer as awaiting approval - nothing to do yet - so it reads as pending
-   * rather than as a plan that ended.
+   * A fresh signup has never run a plan: registration writes start and expiry
+   * at the same instant. Not expired - nothing ran.
    */
-  it('lists a brand-new signup as pending, not expired', () => {
+  it('lists a brand-new signup as unstarted, not expired', () => {
     expect(effectiveStatus(row({
       start_date: '2026-11-20T08:00:00Z',
       expiry_date: '2026-11-20T08:00:00Z',
-    }))).toBe('pending')
+    }))).toBe('unstarted')
+  })
+
+  /**
+   * And not as pending either, which was the next thing it was called. Both
+   * mean "not paying yet", but to the administrator reading this list they are
+   * opposite instructions: pending means a payment is sitting in the Payments
+   * page waiting to be approved, and for someone who never opened a plan there
+   * is nothing there to find.
+   */
+  it('keeps a signup that never started apart from one awaiting approval', () => {
+    const neverStarted = row({
+      start_date: '2026-11-20T08:00:00Z',
+      expiry_date: '2026-11-20T08:00:00Z',
+    })
+    const paidAndWaiting = row({
+      status: 'pending',
+      start_date: '2026-11-20T08:00:00Z',
+      expiry_date: '2026-11-20T08:00:00Z',
+    })
+
+    expect(effectiveStatus(neverStarted)).not.toBe(effectiveStatus(paidAndWaiting))
+    expect(statusLabel(effectiveStatus(neverStarted))).toBe('no plan yet')
+    expect(statusLabel(effectiveStatus(paidAndWaiting))).toBe('payment pending')
+  })
+
+  /**
+   * The badge never prints a raw state name. "unstarted" is not a word an
+   * administrator uses, and a bare "pending" does not say pending what.
+   */
+  it('gives every state words a person would use', () => {
+    const states = ['unstarted', 'pending', 'trial', 'active', 'expired', 'blocked', 'suspended'] as const
+    for (const state of states) {
+      expect(statusLabel(state)).toBeTruthy()
+    }
+    expect(statusLabel('unstarted')).not.toBe('unstarted')
   })
 
   it('lists a live plan as active', () => {
