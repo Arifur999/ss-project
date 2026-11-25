@@ -85,6 +85,25 @@ export default function ReceiveMemoModal({
 
   const employee = employees.find(row => String(row.name) === receiver)
 
+  /**
+   * The codes this supplier still owes, each with how many.
+   *
+   * A datalist rather than a dropdown: the person at the gate usually types
+   * or scans the code off the product, and only wants the list when they
+   * cannot read it. Quantities are summed across orders, because the same
+   * product is often pending on more than one.
+   */
+  const codeOptions = useMemo(() => {
+    const totals = new Map<string, { name: string; pending: number }>()
+    for (const line of lines) {
+      if (supplier && line.supplier !== supplier) continue
+      const found = totals.get(line.code)
+      if (found) found.pending += line.pending
+      else totals.set(line.code, { name: line.name, pending: line.pending })
+    }
+    return [...totals.entries()].map(([value, info]) => ({ value, ...info }))
+  }, [lines, supplier])
+
   const qtyOf = (line: PendingLine) => {
     const raw = qty[line.id]
     const value = Math.floor(Number(raw))
@@ -300,11 +319,20 @@ export default function ReceiveMemoModal({
                       className="input h-9 w-32"
                       aria-label={t('rlg_colCode')}
                       placeholder={t('rcv_codePh')}
+                      list="rcv-codes"
+                      autoComplete="off"
                       value={code}
                       onChange={event => { setCode(event.target.value.replace(/\s/g, '')); setError('') }}
                       onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addCode(code) } }}
                       onBlur={() => code && addCode(code)}
                     />
+                    <datalist id="rcv-codes">
+                      {codeOptions.map(option => (
+                        <option key={option.value} value={option.value}>
+                          {option.name} · {t('rcv_pendShort').replace('{n}', String(option.pending))}
+                        </option>
+                      ))}
+                    </datalist>
                   </td>
                   <td className="px-3 py-2 text-xs text-slate-400" colSpan={3}>
                     {supplier ? t('rcv_codeHint') : t('rcv_codeHintSup')}

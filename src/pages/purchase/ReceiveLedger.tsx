@@ -3,6 +3,7 @@ import {
   EyeIcon as Eye, MagnifyingGlassIcon as Search, PrinterIcon as Printer, TrashIcon as Trash, XIcon as X,
 } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
 import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
 import TableSkeleton from '../../components/TableSkeleton'
@@ -227,8 +228,27 @@ export default function ReceiveLedger() {
                   <td className="px-4 py-2.5 text-slate-500">{index + 1}</td>
                   <td className="px-4 py-2.5 text-slate-600">{formatDateShort(row.date)}</td>
                   <td className="px-4 py-2.5 font-semibold text-slate-800">{row.memoNo}</td>
-                  <td className="px-4 py-2.5 text-slate-600">{row.siNos.join(', ') || <NoValue />}</td>
-                  <td className="px-4 py-2.5 text-slate-700">{row.supplier}</td>
+                  <td className="px-4 py-2.5 text-slate-600">
+                    {row.siNos.length === 0 ? <NoValue /> : row.siNos.map((si, i) => (
+                      <React.Fragment key={si}>
+                        {i > 0 && ', '}
+                        <Link to={`/purchase/ledger?po=${encodeURIComponent(si)}`} className="text-brand-blue hover:underline">
+                          {si}
+                        </Link>
+                      </React.Fragment>
+                    ))}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {/* Clicking a company narrows the book to it - the usual
+                        next question after spotting one delivery from them. */}
+                    <button
+                      type="button"
+                      className="text-left text-slate-700 hover:text-brand-blue hover:underline"
+                      onClick={() => setSupplier(row.supplier)}
+                    >
+                      {row.supplier}
+                    </button>
+                  </td>
                   <td className="px-4 py-2.5 text-slate-600">{row.vehicle || <NoValue />}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{row.items}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{row.qty}</td>
@@ -362,17 +382,21 @@ export default function ReceiveLedger() {
   <thead><tr>
     <th>#</th><th>${esc(t('rlg_colCode'))}</th><th>${esc(t('purchase_colProduct'))}</th>
     <th>${esc(t('pending_colPo'))}</th><th class="n">${esc(t('pending_colOrdered'))}</th>
-    <th class="n">${esc(t('rcv_now'))}</th><th class="n">${esc(t('rlg_colValue'))}</th>
+    <th class="n">${esc(t('rcv_now'))}</th><th class="n">${esc(t('rcv_after'))}</th>
+    <th class="n">${esc(t('rlg_colValue'))}</th>
   </tr></thead>
   <tbody>
     ${row.lines.map((line, index) => `<tr>
       <td>${index + 1}</td><td>${esc(line.code)}</td><td>${esc(line.name)}</td>
       <td>${esc(line.siNo)}</td><td class="n">${line.ordered}</td>
-      <td class="n">${line.qty}</td><td class="n">${esc(formatCurr(line.value))}</td>
+      <td class="n">${line.qty}</td>
+      <td class="n">${line.pendingAfter === null ? '-' : line.pendingAfter}</td>
+      <td class="n">${esc(formatCurr(line.value))}</td>
     </tr>`).join('')}
     <tr class="total">
       <td colspan="5">${esc(t('common_total'))}</td>
       <td class="n">${row.qty}</td>
+      <td></td>
       <td class="n">${esc(formatCurr(row.amount))}</td>
     </tr>
   </tbody>
@@ -422,6 +446,7 @@ ${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${es
                     <th className="px-3 py-2.5 text-left">{t('pending_colPo')}</th>
                     <th className="px-3 py-2.5 text-right">{t('pending_colOrdered')}</th>
                     <th className="px-3 py-2.5 text-right">{t('rcv_now')}</th>
+                    <th className="px-3 py-2.5 text-right">{t('rcv_after')}</th>
                     <th className="px-3 py-2.5 text-right">{t('rlg_colValue')}</th>
                   </tr>
                 </thead>
@@ -434,6 +459,9 @@ ${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${es
                       <td className="px-3 py-2 text-slate-600">{line.siNo}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-slate-600">{line.ordered}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-slate-800">{line.qty}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                        {line.pendingAfter === null ? <NoValue /> : line.pendingAfter}
+                      </td>
                       <td className="px-3 py-2 text-right tabular-nums text-slate-700">{formatCurr(line.value)}</td>
                     </tr>
                   ))}
@@ -442,6 +470,7 @@ ${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${es
                   <tr className="border-t-2 border-slate-200 bg-neutral-50 font-bold">
                     <td className="px-3 py-2.5" colSpan={5}>{t('rlg_memoTotal')}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{row.qty}</td>
+                    <td className="px-3 py-2.5" />
                     <td className="px-3 py-2.5 text-right tabular-nums">{formatCurr(row.amount)}</td>
                   </tr>
                 </tfoot>

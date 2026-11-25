@@ -65,6 +65,26 @@ describe('memoRows', () => {
     expect(row.siNos).toEqual([])
   })
 
+  /**
+   * The figure the driver signed against, not today's. The line's
+   * received_qty has moved on since, so recomputing it would print a
+   * different number on a reprint of the same document.
+   */
+  it('keeps what was still owed after the delivery, as recorded', () => {
+    const [row] = memoRows([memo({ purchase_receives: [line({ pending_after: 3 })] })])
+    expect(row.lines[0].pendingAfter).toBe(3)
+  })
+
+  it('says nothing rather than guessing for receives recorded before it was kept', () => {
+    const [row] = memoRows([memo({ purchase_receives: [line({ pending_after: null })] })])
+    expect(row.lines[0].pendingAfter).toBeNull()
+  })
+
+  it('keeps a recorded zero, which means fully received', () => {
+    const [row] = memoRows([memo({ purchase_receives: [line({ pending_after: 0 })] })])
+    expect(row.lines[0].pendingAfter).toBe(0)
+  })
+
   it('keeps the vehicle and the people, which is the point of a memo', () => {
     const [row] = memoRows([memo()])
     expect(row.vehicle).toBe('Dhaka Metro-Na 14-2231')

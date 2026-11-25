@@ -245,6 +245,17 @@ export default function PurchaseLedger() {
       })
 
       setInvoices(nextInvoices)
+
+      // Arrived here from a PO number somebody clicked on Pending Products or
+      // the Receive Ledger: open that voucher straight away, and drop the
+      // parameter so a refresh does not reopen it forever.
+      const wanted = new URLSearchParams(window.location.search).get('po')
+      if (wanted) {
+        const match = nextInvoices.find(invoice => invoice.si_no === wanted)
+        if (match) setSelectedInvoice(match)
+        else toast.error(`Invoice ${wanted} is not in this ledger`)
+        window.history.replaceState({}, '', window.location.pathname)
+      }
     } catch (err: any) {
       toast.error(err.message || 'Failed to load purchase ledger')
     } finally {

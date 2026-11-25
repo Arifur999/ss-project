@@ -4,6 +4,7 @@ import {
   PrinterIcon as Printer, TruckIcon as Truck,
 } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
 import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
 import TableSkeleton from '../../components/TableSkeleton'
@@ -278,7 +279,17 @@ export default function PendingProducts() {
                   <tbody>
                     {group.lines.map(line => (
                       <tr key={line.id} className={`table-row ${line.late ? 'bg-red-50/40' : ''}`}>
-                        <td className="px-4 py-2.5 font-medium text-slate-700">{line.siNo}</td>
+                        <td className="px-4 py-2.5">
+                          {/* The order behind the line, one click away: the
+                              question after "who owes me this" is usually
+                              "what did I order, exactly". */}
+                          <Link
+                            to={`/purchase/ledger?po=${encodeURIComponent(line.siNo)}`}
+                            className="font-medium text-brand-blue hover:underline"
+                          >
+                            {line.siNo}
+                          </Link>
+                        </td>
                         <td className="px-4 py-2.5 text-slate-600">{formatDateShort(line.date)}</td>
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-slate-800">{line.name}</div>

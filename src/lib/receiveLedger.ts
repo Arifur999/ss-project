@@ -10,6 +10,8 @@
 export interface MemoItemLike {
   id: string
   received_qty?: number | string | null
+  /** What was still owed on the order line after this delivery, as signed. */
+  pending_after?: number | string | null
   purchase_item?: {
     product_code?: string | null
     product_name?: string | null
@@ -45,6 +47,15 @@ export interface MemoLine {
   qty: number
   unitCost: number
   value: number
+  /**
+   * What was still owed on the order line after this delivery.
+   *
+   * null for receives recorded before the column existed. The sheet leaves
+   * the cell blank rather than recomputing it: the line's received_qty has
+   * moved on since, so a recomputed figure would be today's balance printed
+   * on a document somebody signed last month.
+   */
+  pendingAfter: number | null
 }
 
 export interface MemoRow {
@@ -108,6 +119,9 @@ export function memoRows(memos: MemoLike[]): MemoRow[] {
         qty,
         unitCost: cost,
         value: qty * cost,
+        pendingAfter: entry.pending_after == null || entry.pending_after === ''
+          ? null
+          : num(entry.pending_after),
       }
     })
 
