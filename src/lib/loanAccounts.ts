@@ -205,3 +205,19 @@ export function loanTotals(accounts: LoanAccount[]) {
     givenCount: given.length,
   }
 }
+
+/** The kind of lender, in words rather than the stored value. */
+export function lenderTypeLabel(type: string | null | undefined): string {
+  switch (String(type || '').toLowerCase()) {
+    case 'bank': return 'Bank'
+    case 'ngo': return 'NGO'
+    case 'boss': return 'Boss'
+    case 'person': return 'Person'
+    default: return 'Person'
+  }
+}
+
+/** Which way the money went, in the words the pages print. */
+export function directionLabel(direction: string | null | undefined): string {
+  return String(direction || '') === 'given' ? 'Given (Pawna)' : 'Taken (Dena)'
+}

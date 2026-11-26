@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  directionOf, filterAccounts, loanAccount, loanAccounts, loanTotals, monthKey, readTx,
+  directionLabel, directionOf, filterAccounts, lenderTypeLabel, loanAccount, loanAccounts, loanTotals, monthKey, readTx,
 } from './loanAccounts'
 
 const NOW = new Date('2026-11-26T10:00:00Z')
@@ -203,5 +203,28 @@ describe('loanTotals', () => {
     expect(totals.outstanding).toBe(0)
     expect(totals.dueThisMonth).toBe(0)
     expect(totals.given).toBe(0)
+  })
+})
+
+describe('lenderTypeLabel', () => {
+  it('names each kind of lender', () => {
+    expect(lenderTypeLabel('bank')).toBe('Bank')
+    expect(lenderTypeLabel('ngo')).toBe('NGO')
+    expect(lenderTypeLabel('person')).toBe('Person')
+    expect(lenderTypeLabel('boss')).toBe('Boss')
+  })
+
+  it('falls back to Person rather than printing a column value', () => {
+    expect(lenderTypeLabel('')).toBe('Person')
+    expect(lenderTypeLabel(null)).toBe('Person')
+    expect(lenderTypeLabel('something new')).toBe('Person')
+  })
+})
+
+describe('directionLabel', () => {
+  it('says which way the money went, in the words the pages print', () => {
+    expect(directionLabel('given')).toBe('Given (Pawna)')
+    expect(directionLabel('taken')).toBe('Taken (Dena)')
+    expect(directionLabel(null)).toBe('Taken (Dena)')
   })
 })

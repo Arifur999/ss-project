@@ -10,11 +10,12 @@ import { confirmAction } from '../../components/ConfirmDialog'
 import { deleteStoredLoanLender, isLoanLenderTableMissing, mergeStoredAndLegacyLoanLenders, mergeStoredAndLoanLenders, migrateStoredLoanLenders, saveStoredLoanLender } from './loanFallback'
 import { addRecycleItem } from '../../lib/recycleBin'
 import { isValidBdPhone, INVALID_PHONE_MESSAGE } from '../../lib/phone'
-import { todayISO } from '../../lib/utils'
+import { formatDate, todayISO } from '../../lib/utils'
 import { buildLoanAccountSms } from '../../lib/smsTemplates'
 import { sendSms } from '../../services/sms.services'
 import { smsFailureMessage } from '../../lib/smsPermission'
 import { NoValue } from '../../components/CellValue'
+import { lenderTypeLabel } from '../../lib/loanAccounts'
 
 type LenderValidationErrors = Partial<Record<'name' | 'phone', string>>
 
@@ -41,11 +42,14 @@ export default function LoanLenderList() {
     name: '',
     phone: '',
     address: '',
-    opening_date: todayISO(),
-    opening_balance: 0,
-    // 'receivable' = they owe us (stored positive), 'payable' = we owe them
-    // (stored negative), 'zero' = nothing outstanding either way.
-    opening_balance_direction: 'receivable',
+    lender_type: 'bank',
+    // Which way the money went. The design asks this first, because every
+    // other word on the page - dena or pawna, repaid or lent - follows it.
+    direction: 'taken',
+    loan_date: todayISO(),
+    loan_amount: 0,
+    interest_rate: 0,
+    monthly_amount: 0,
     notes: '',
     is_active: true,
   })
@@ -91,22 +95,33 @@ export default function LoanLenderList() {
     setForm(item ? {
       name: item.name || '',
       phone: item.phone || '',
-      opening_date: item.opening_date ? String(item.opening_date).slice(0, 10) : todayISO(),
       address: item.address || '',
-      opening_balance: Math.abs(Number(item.opening_balance || 0)),
-      opening_balance_direction: Number(item.opening_balance || 0) < 0 ? 'payable' : 'receivable',
+      lender_type: item.lender_type || 'bank',
+      direction: item.direction === 'given' ? 'given' : 'taken',
+      // Accounts opened before the loan fields existed carry the date and the
+      // amount on the opening columns; fall back to those rather than showing
+      // an empty form over data that is plainly there.
+      loan_date: String(item.loan_date || item.opening_date || '').slice(0, 10) || todayISO(),
+      loan_amount: Number(item.loan_amount || 0) || Math.abs(Number(item.opening_balance || 0)),
+      interest_rate: Number(item.interest_rate || 0),
+      monthly_amount: Number(item.monthly_amount || 0),
       notes: item.notes || '',
       is_active: item.is_active !== false,
     } : {
-      name: '',
-      phone: '',
-      address: '',
-      opening_date: todayISO(),
-      opening_balance: 0,
-      opening_balance_direction: 'receivable',
-      notes: '',
-      is_active: true,
-    })
+    name: '',
+    phone: '',
+    address: '',
+    lender_type: 'bank',
+    // Which way the money went. The design asks this first, because every
+    // other word on the page - dena or pawna, repaid or lent - follows it.
+    direction: 'taken',
+    loan_date: todayISO(),
+    loan_amount: 0,
+    interest_rate: 0,
+    monthly_amount: 0,
+    notes: '',
+    is_active: true,
+  })
     setErrors({})
     setShowModal(true)
   }
@@ -115,7 +130,21 @@ export default function LoanLenderList() {
     setShowModal(false)
     setEditItem(null)
     setErrors({})
-    setForm({ name: '', phone: '', address: '', opening_date: todayISO(), opening_balance: 0, opening_balance_direction: 'receivable', notes: '', is_active: true })
+    setForm({
+    name: '',
+    phone: '',
+    address: '',
+    lender_type: 'bank',
+    // Which way the money went. The design asks this first, because every
+    // other word on the page - dena or pawna, repaid or lent - follows it.
+    direction: 'taken',
+    loan_date: todayISO(),
+    loan_amount: 0,
+    interest_rate: 0,
+    monthly_amount: 0,
+    notes: '',
+    is_active: true,
+  })
   }
 
   /**
@@ -221,11 +250,7 @@ export default function LoanLenderList() {
   async function save() {
     if (saving) return
     const ownerId = profile?.owner_id || user?.id
-    const rawOpeningBalance = Number(form.opening_balance || 0)
-    // "Zero balance" means zero whatever was typed in the amount box - it is a
-    // statement about the account, not a direction for an amount.
-    const openingBalance = form.opening_balance_direction === 'zero' ? 0 : Math.abs(rawOpeningBalance)
-    const openingDirection = rawOpeningBalance < 0 ? 'payable' : form.opening_balance_direction
+    const loanAmount = Math.abs(Number(form.loan_amount || 0))
     const name = form.name.trim()
     const phone = form.phone.trim()
     const nextErrors: LenderValidationErrors = {}
@@ -243,12 +268,22 @@ export default function LoanLenderList() {
       phone,
       address: form.address.trim(),
       notes: form.notes.trim(),
-      opening_balance: openingDirection === 'payable' ? -openingBalance : openingBalance,
-      opening_date: form.opening_date || null,
+      lender_type: form.lender_type,
+      direction: form.direction,
+      loan_date: form.loan_date || null,
+      loan_amount: loanAmount,
+      interest_rate: Number(form.interest_rate || 0),
+      monthly_amount: Number(form.monthly_amount || 0),
+      // The opening balance is no longer typed; it is what the loan says.
+      // Kept in step because the Balance page, the statements and the SMS all
+      // read it, and an account whose two columns disagreed would show one
+      // figure on this page and another everywhere else. Negative is "we owe
+      // them", which is the convention every loan screen already reads.
+      opening_balance: form.direction === 'taken' ? -loanAmount : loanAmount,
+      opening_date: form.loan_date || null,
       owner_id: ownerId,
       created_by: user?.id,
     }
-    delete (payload as any).opening_balance_direction
     if (usingFallback) {
       const saved = saveStoredLoanLender(payload, editItem)
       setLenders(current => editItem
@@ -400,8 +435,12 @@ export default function LoanLenderList() {
             <tr>
               <th className="text-left py-2 px-4 w-12">#</th>
               <th className="text-left py-2 px-4">Name</th>
+              <th className="text-left py-2 px-4">Loan Type</th>
               <th className="text-left py-2 px-4">Phone</th>
-              <th className="text-right py-2 px-4">Opening Balance</th>
+              <th className="text-left py-2 px-4 whitespace-nowrap">Loan Date</th>
+              <th className="text-right py-2 px-4 whitespace-nowrap">Loan Amount</th>
+              <th className="text-right py-2 px-4 whitespace-nowrap">Profit Rate</th>
+              <th className="text-right py-2 px-4 whitespace-nowrap">Monthly</th>
               <th className="text-left py-2 px-4">Status</th>
               <th className="text-right py-2 px-4">Action</th>
             </tr>
@@ -412,16 +451,36 @@ export default function LoanLenderList() {
                   <td className="py-2.5 px-4 text-slate-500">{index + 1}</td>
                   <td className="py-2.5 px-4">
                     <div className="flex items-center gap-2">
-                      {lender.lender_type === 'bank' ? <Building2 size={16} className="text-slate-600" /> : <UserCircle size={16} className="text-slate-500" />}
+                      {lender.lender_type === 'bank' || lender.lender_type === 'ngo'
+                        ? <Building2 size={16} className="text-slate-600" />
+                        : <UserCircle size={16} className="text-slate-500" />}
                       <div>
                         <p className="font-medium text-slate-800">{lender.name}</p>
-                        <p className="text-xs text-slate-400">{lender.address || '-'}</p>
+                        <p className="text-xs text-slate-400">{lenderTypeLabel(lender.lender_type)}{lender.address ? ` · ${lender.address}` : ''}</p>
                       </div>
                     </div>
                   </td>
+                  <td className="py-2.5 px-4">
+                    {/* Red for money the shop owes, green for money owed to it
+                        - the same two colours the dashboard and the SMS use. */}
+                    <span className={lender.direction === 'given' ? 'badge-green' : 'badge-red'}>
+                      {lender.direction === 'given' ? 'Given (Pawna)' : 'Taken (Dena)'}
+                    </span>
+                  </td>
                   <td className="py-2.5 px-4 text-slate-500">{lender.phone || <NoValue />}</td>
-                  <td className={`py-2.5 px-4 text-right font-semibold ${Number(lender.opening_balance || 0) < 0 ? 'text-brand-red' : 'text-brand-green'}`}>
-                    {formatCurr(Number(lender.opening_balance || 0))}
+                  <td className="py-2.5 px-4 whitespace-nowrap text-slate-600">
+                    {lender.loan_date || lender.opening_date
+                      ? formatDate(lender.loan_date || lender.opening_date)
+                      : <NoValue />}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-semibold text-slate-800">
+                    {formatCurr(Number(lender.loan_amount || 0) || Math.abs(Number(lender.opening_balance || 0)))}
+                  </td>
+                  <td className="py-2.5 px-4 text-right text-slate-600">
+                    {Number(lender.interest_rate || 0) > 0 ? `${Number(lender.interest_rate)}%` : <NoValue />}
+                  </td>
+                  <td className="py-2.5 px-4 text-right text-slate-600">
+                    {Number(lender.monthly_amount || 0) > 0 ? formatCurr(Number(lender.monthly_amount)) : <NoValue />}
                   </td>
                   <td className="py-2.5 px-4">{lender.is_active ? <span className="badge-green">Active</span> : <span className="badge-red">Inactive</span>}</td>
                   <td className="py-2.5 px-4">
@@ -432,13 +491,71 @@ export default function LoanLenderList() {
                   </td>
                 </tr>
             ))}
-            {lenders.length === 0 && <tr><td colSpan={6} className="text-center py-8 text-slate-400">No bank/person added</td></tr>}
+            {lenders.length === 0 && <tr><td colSpan={10} className="text-center py-8 text-slate-400">No bank/person added</td></tr>}
           </tbody>
         </table>
       </div>
 
       <Modal isOpen={showModal} onClose={resetForm} title={editItem ? 'Edit Bank / Person' : 'Add Bank / Person'}>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); save() }} noValidate>
+          {/* Asked first, because every other word on the page follows it:
+              dena or pawna, repaid or lent, owed or owing. */}
+          <div>
+            <span className="label">{requiredLabel('Loan type')}</span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Loan type">
+              {([
+                { key: 'taken', title: 'Loan taken (Dena)', hint: 'Bank, NGO or person gave me money', dot: 'bg-brand-red' },
+                { key: 'given', title: 'Loan given (Pawna)', hint: 'I gave money to someone', dot: 'bg-brand-green' },
+              ] as const).map(option => (
+                <button
+                  key={option.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.direction === option.key}
+                  onClick={() => setForm({ ...form, direction: option.key })}
+                  className={`rounded-xl border px-3 py-2 text-left transition ${
+                    form.direction === option.key ? 'border-navy-900 bg-navy-900 text-white' : 'border-neutral-200 bg-white hover:bg-neutral-50'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 text-xs font-semibold">
+                    <span className={`h-2 w-2 rounded-full ${option.dot}`} />
+                    {option.title}
+                  </span>
+                  <span className={`mt-0.5 block text-[11px] ${form.direction === option.key ? 'text-white/60' : 'text-neutral-500'}`}>
+                    {option.hint}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="label">{requiredLabel('Taken from / given to')}</span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Taken from or given to">
+              {([
+                { key: 'bank', title: 'Bank', hint: 'Bank loan' },
+                { key: 'ngo', title: 'NGO', hint: 'NGO / microfinance' },
+                { key: 'person', title: 'Person', hint: 'Friend, relative, investor' },
+              ] as const).map(option => (
+                <button
+                  key={option.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.lender_type === option.key}
+                  onClick={() => setForm({ ...form, lender_type: option.key })}
+                  className={`rounded-xl border px-3 py-2 text-left transition ${
+                    form.lender_type === option.key ? 'border-navy-900 bg-navy-900 text-white' : 'border-neutral-200 bg-white hover:bg-neutral-50'
+                  }`}
+                >
+                  <span className="block text-xs font-semibold">{option.title}</span>
+                  <span className={`mt-0.5 block text-[11px] ${form.lender_type === option.key ? 'text-white/60' : 'text-neutral-500'}`}>
+                    {option.hint}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div>
             <div className="flex items-center justify-between gap-3">
               <label className="label" htmlFor="loan-lender-list-f1">{requiredLabel('Name')}</label>
@@ -488,71 +605,66 @@ export default function LoanLenderList() {
             />
             {errors.phone && <p className="mt-1 text-xs font-medium text-red-600">{errors.phone}</p>}
           </div>
-          <div><label className="label" htmlFor="loan-lender-list-f4">Address</label><input id="loan-lender-list-f4" className="input" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></div>
           <div>
-            <label className="label" htmlFor="loan-lender-list-f7">Date</label>
-            {/* The day this opening balance is as of - the first line of the
-                statement. Editable, because an account is often entered days
-                after the balance it starts from was agreed. */}
-            <input id="loan-lender-list-f7"
-              type="date"
-              className="input"
-              value={form.opening_date}
-              onChange={e => setForm({ ...form, opening_date: e.target.value })}
-            />
+            <label className="label" htmlFor="loan-lender-list-f4">Branch / Address</label>
+            <input id="loan-lender-list-f4" className="input" value={form.address} placeholder="e.g. Maijdee Branch" onChange={e => setForm({ ...form, address: e.target.value })} />
           </div>
-          <div>
-            <label className="label" htmlFor="loan-lender-list-f5">Opening Balance</label>
-            <div className="grid grid-cols-1 gap-2">
-              <input id="loan-lender-list-f5"
-                type="number"
-                className="input disabled:cursor-not-allowed disabled:bg-neutral-100"
-                disabled={form.opening_balance_direction === 'zero'}
-                value={form.opening_balance_direction === 'zero' ? '' : (form.opening_balance || '')}
-                onChange={e => {
-                  const openingBalance = Number(e.target.value)
-                  setForm({
-                    ...form,
-                    opening_balance: openingBalance,
-                    opening_balance_direction: openingBalance < 0 ? 'payable' : openingBalance > 0 ? 'receivable' : form.opening_balance_direction,
-                  })
-                }}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="loan-lender-list-f7">{requiredLabel('Loan date')}</label>
+              <input id="loan-lender-list-f7"
+                type="date"
+                className="input"
+                value={form.loan_date}
+                onChange={e => setForm({ ...form, loan_date: e.target.value })}
               />
             </div>
-
-            {/* Which way the account leans, said in words rather than by a
-                minus sign somebody has to remember to type. Positive is stored
-                for "they owe us" and negative for "we owe them", which is the
-                convention every loan screen and every SMS reads. */}
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {([
-                { key: 'receivable', label: 'Client Dena', hint: 'They owe us', dot: 'bg-brand-green' },
-                { key: 'payable', label: 'Client Pawna', hint: 'We owe them', dot: 'bg-brand-red' },
-                { key: 'zero', label: 'Zero Balance', hint: 'Nothing outstanding', dot: 'bg-neutral-300' },
-              ] as const).map(option => (
-                <button
-                  key={option.key}
-                  type="button"
-                  onClick={() => setForm({ ...form, opening_balance_direction: option.key })}
-                  className={`rounded-xl border px-3 py-2 text-left transition ${
-                    form.opening_balance_direction === option.key
-                      ? 'border-navy-900 bg-navy-900 text-white'
-                      : 'border-neutral-200 bg-white hover:bg-neutral-50'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 text-xs font-semibold">
-                    <span className={`h-2 w-2 rounded-full ${option.dot}`} />
-                    {option.label}
-                  </span>
-                  <span className={`mt-0.5 block text-[11px] ${
-                    form.opening_balance_direction === option.key ? 'text-white/60' : 'text-neutral-500'
-                  }`}>
-                    {option.hint}
-                  </span>
-                </button>
-              ))}
+            <div>
+              <label className="label" htmlFor="loan-lender-list-f8">{requiredLabel('Loan amount (Tk)')}</label>
+              <input id="loan-lender-list-f8"
+                type="number"
+                min={0}
+                inputMode="decimal"
+                className="input"
+                placeholder="0"
+                value={form.loan_amount || ''}
+                onChange={e => setForm({ ...form, loan_amount: Number(e.target.value) })}
+              />
             </div>
           </div>
+          <p className="-mt-1 text-xs text-slate-500">
+            If the loan started before you used this software, enter the amount still left today.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="loan-lender-list-f9">Profit / interest rate (% per year)</label>
+              <input id="loan-lender-list-f9"
+                type="number"
+                min={0}
+                inputMode="decimal"
+                className="input"
+                placeholder="0"
+                value={form.interest_rate || ''}
+                onChange={e => setForm({ ...form, interest_rate: Number(e.target.value) })}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="loan-lender-list-f10">Monthly installment (Tk)</label>
+              <input id="loan-lender-list-f10"
+                type="number"
+                min={0}
+                inputMode="decimal"
+                className="input"
+                placeholder="0"
+                value={form.monthly_amount || ''}
+                onChange={e => setForm({ ...form, monthly_amount: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+          <p className="-mt-1 text-xs text-slate-500">
+            What you pay every month. If you only pay profit each month, enter the profit amount.
+            Leave empty if there is no fixed installment.
+          </p>
           <div><label className="label" htmlFor="loan-lender-list-f6">Notes</label><textarea id="loan-lender-list-f6" className="input" rows={2} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></div>
           <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={form.is_active} onChange={e => setForm({ ...form, is_active: e.target.checked })} /> Active</label>
           <div className="flex gap-2 pt-2">
