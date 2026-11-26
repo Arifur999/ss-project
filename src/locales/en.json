@@ -1171,5 +1171,7 @@
   "rlg_durMonths": "{m} months {d} days",
   "sales_viewInvoice": "Invoice wise",
   "sales_viewProduct": "Product wise",
-  "sales_countInvoices": "Invoices"
+  "sales_countInvoices": "Invoices",
+  "ledger_stmtPreview": "Statement preview",
+  "ledger_stmtHead": "Customer Statement"
 }

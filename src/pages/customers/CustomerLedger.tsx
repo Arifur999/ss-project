@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { WarningCircleIcon as AlertCircle, CaretDownIcon as ChevronDown, CreditCardIcon as CreditCard, FileTextIcon as FileText, CircleNotchIcon as Loader2, MapPinIcon as MapPin, PhoneIcon as Phone, PrinterIcon as Printer, MagnifyingGlassIcon as Search, TagIcon as Tag, TrendUpIcon as TrendingUp, UserIcon as User, UsersIcon as Users, WalletIcon as Wallet, XIcon as X } from '@phosphor-icons/react'
+import { WarningCircleIcon as AlertCircle, CaretDownIcon as ChevronDown, CreditCardIcon as CreditCard, EyeIcon as Eye, EyeSlashIcon as EyeSlash, FileTextIcon as FileText, CircleNotchIcon as Loader2, MapPinIcon as MapPin, PhoneIcon as Phone, PrinterIcon as Printer, MagnifyingGlassIcon as Search, TagIcon as Tag, TrendUpIcon as TrendingUp, UserIcon as User, UsersIcon as Users, WalletIcon as Wallet, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
@@ -14,6 +14,8 @@ import {
   type CustomerDashboardRow,
 } from './customerDashboardData'
 import { ZeroAmount } from '../../components/CellValue'
+import { readRememberedBusinessName } from '../../lib/businessBrand'
+import { discountPct, formatPct, ledgerTotals, rowProfit } from '../../lib/customerLedger'
 
 type CustomerOption = {
   id: string
@@ -41,6 +43,11 @@ type LedgerEntry = {
   discount: number
   payment: number
   current_due: number
+  /**
+   * What the goods on this row cost the shop, for the Cost and Profit
+   * columns. Sale rows only; a payment collects money and buys nothing.
+   */
+  cost?: number
 }
 
 type LedgerSummary = {
@@ -61,6 +68,20 @@ function dueCollectionDiscount(payment: any) {
 
 function saleGrossAmount(sale: any) {
   return Number(sale.net_amount || 0) + Number(sale.discount_amount || 0)
+}
+
+/**
+ * What a set of sold lines cost the shop.
+ *
+ * cost_price is per unit and written by the FIFO costing when the sale is
+ * saved, so this is the same figure the Sales Ledger's Purchase Amount
+ * column reports - the two must not disagree about one invoice.
+ */
+function saleCost(items: any[]) {
+  return (items || []).reduce(
+    (sum, item) => sum + Number(item?.cost_price || 0) * Number(item?.qty || 0),
+    0,
+  )
 }
 
 function sortLedgerEntries(a: any, b: any) {
@@ -224,6 +245,18 @@ export default function CustomerLedger() {
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerProfile | null>(null)
   const [customerSearch, setCustomerSearch] = useState('')
   const [showCustomerOptions, setShowCustomerOptions] = useState(false)
+  /**
+   * Cost and profit are off until asked for.
+   *
+   * This page is opened in front of the customer it is about - to settle an
+   * argument about what they owe - and what the shop paid for their furniture
+   * is the one thing on it they must not read over the owner's shoulder.
+   * Same reasoning, and the same control, as the Sales Ledger.
+   */
+  const [showCostColumns, setShowCostColumns] = useState(false)
+  /** The statement, as it will print. The design shows it before printing. */
+  const [statementOpen, setStatementOpen] = useState(false)
+  const businessName = readRememberedBusinessName()
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [loadingCustomers, setLoadingCustomers] = useState(true)
   const [loadingLedger, setLoadingLedger] = useState(false)
@@ -268,7 +301,7 @@ export default function CustomerLedger() {
         const [salesRes, paymentsRes] = await Promise.all([
           supabase
             .from('sales')
-            .select('id, invoice_no, date, created_at, net_amount, discount_amount, paid_amount, due_amount, notes, sale_items(product_name, qty, total_amount)')
+            .select('id, invoice_no, date, created_at, net_amount, discount_amount, paid_amount, due_amount, notes, sale_items(product_name, qty, total_amount, cost_price)')
             .eq('customer_id', selectedCustomerId)
             .eq('status', 'completed')
             .order('date', { ascending: true })
@@ -356,6 +389,7 @@ export default function CustomerLedger() {
               discount: saleDiscount,
               payment: salePayment,
               current_due: runningDue,
+              cost: saleCost(items),
             })
             continue
           }
@@ -383,6 +417,7 @@ export default function CustomerLedger() {
               discount: lineDiscount,
               payment: linePayment,
               current_due: runningDue,
+              cost: saleCost([item]),
             })
           })
         }
@@ -424,19 +459,20 @@ export default function CustomerLedger() {
     })
   }, [customerSearch, customers])
 
-  const summary = useMemo<LedgerSummary>(() => {
-    const openingDue = Number(selectedCustomer?.opening_due || 0)
-    const totalPurchase = ledger.reduce((sum, entry) => sum + Number(entry.purchase || 0), 0)
-    const totalDiscount = ledger.reduce((sum, entry) => sum + Number(entry.discount || 0), 0)
-    const totalPaid = ledger.reduce((sum, entry) => sum + Number(entry.payment || 0), 0)
-    return {
-      openingDue,
-      totalPurchase,
-      totalDiscount,
-      totalPaid,
-      currentDue: Math.max(0, openingDue + totalPurchase - totalDiscount - totalPaid),
-    }
-  }, [ledger, selectedCustomer])
+  const totals = useMemo(
+    () => ledgerTotals(ledger, Number(selectedCustomer?.opening_due || 0)),
+    [ledger, selectedCustomer],
+  )
+
+  const summary = useMemo<LedgerSummary>(() => ({
+    openingDue: totals.openingDue,
+    totalPurchase: totals.purchase,
+    totalDiscount: totals.discount,
+    totalPaid: totals.payment,
+    // Never below zero on screen: an overpaid account is "settled", and a
+    // negative due in red reads as a debt the wrong way round.
+    currentDue: Math.max(0, totals.currentDue),
+  }), [totals])
 
   function selectCustomer(customer: CustomerOption) {
     setSelectedCustomerId(customer.id)
@@ -476,7 +512,7 @@ export default function CustomerLedger() {
         subtitle={t('ledger_title', 'Customer Ledger')}
         actions={
           <button
-            onClick={printLedger}
+            onClick={() => setStatementOpen(true)}
             disabled={!selectedCustomer || loadingLedger}
             className="btn-primary h-11 rounded-lg px-5 shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -594,6 +630,7 @@ export default function CustomerLedger() {
                   <th>Reference</th>
                   <th>Previous Due</th>
                   <th>Purchase</th>
+                  <th>Discount %</th>
                   <th>Discount</th>
                   <th>Payment</th>
                   <th>Current Due</th>
@@ -611,6 +648,7 @@ export default function CustomerLedger() {
                     </td>
                     <td>{formatCurr(entry.previous_due)}</td>
                     <td>{entry.purchase ? formatCurr(entry.purchase) : <ZeroAmount />}</td>
+                    <td>{formatPct(discountPct(entry)) || '-'}</td>
                     <td>{entry.discount ? formatCurr(entry.discount) : <ZeroAmount />}</td>
                     <td>{entry.payment ? formatCurr(entry.payment) : <ZeroAmount />}</td>
                     <td>{formatCurr(entry.current_due)}</td>
@@ -618,11 +656,25 @@ export default function CustomerLedger() {
                 ))}
                 {visibleLedger.length === 0 && (
                   <tr>
-                    <td colSpan={9}>No transaction history found</td>
+                    <td colSpan={10}>No transaction history found</td>
                   </tr>
                 )}
               </tbody>
             </table>
+            {/* The figures the statement is signed against, and the two
+                signatures. A statement handed to a customer without them is
+                a printout; with them it is a document. */}
+            <div className="customer-ledger-print-totals">
+              <div><span>Opening Due</span><strong>{formatCurr(summary.openingDue)}</strong></div>
+              <div><span>Total Purchase</span><strong>{formatCurr(summary.totalPurchase)}</strong></div>
+              <div><span>Total Discount</span><strong>{formatCurr(summary.totalDiscount)}</strong></div>
+              <div><span>Total Payment</span><strong>{formatCurr(summary.totalPaid)}</strong></div>
+              <div><span>Current Due</span><strong>{formatCurr(summary.currentDue)}</strong></div>
+            </div>
+            <div className="customer-ledger-print-sign">
+              <div>Customer Signature</div>
+              <div>For {businessName || 'the shop'}</div>
+            </div>
           </section>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[0.9fr_1.45fr]">
@@ -647,12 +699,34 @@ export default function CustomerLedger() {
                   <TrendingUp size={22} />
                 </div>
                 <h2 className="text-base font-bold text-slate-900">Transaction Summary</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowCostColumns(value => !value)}
+                  aria-pressed={showCostColumns}
+                  title={showCostColumns ? 'Hide cost and profit' : 'Show cost and profit'}
+                  aria-label={showCostColumns ? 'Hide cost and profit' : 'Show cost and profit'}
+                  className="ml-auto flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-neutral-100 hover:text-slate-800"
+                >
+                  {showCostColumns ? <EyeSlash size={17} /> : <Eye size={17} />}
+                </button>
               </div>
-              <div className="grid grid-cols-1 divide-y divide-slate-100 p-6 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
+              <div className={`grid grid-cols-1 divide-y divide-slate-100 p-6 sm:grid-cols-2 sm:divide-x sm:divide-y-0 ${showCostColumns ? 'xl:grid-cols-6' : 'xl:grid-cols-4'}`}>
                 <SummaryCell icon={<Wallet size={20} />} label="Total Purchase Amount" value={formatCurr(summary.totalPurchase)} tone="green" />
                 <SummaryCell icon={<Tag size={20} />} label="Total Discount Given" value={formatCurr(summary.totalDiscount)} note="Invoice + Extra Discount" tone="red" />
                 <SummaryCell icon={<CreditCard size={20} />} label="Total Paid Amount" value={formatCurr(summary.totalPaid)} note="Cash + Due Collection" tone="green" />
                 <SummaryCell icon={<AlertCircle size={20} />} label="Current Due" value={formatCurr(summary.currentDue)} tone={summary.currentDue > 0 ? 'red' : 'green'} strong />
+                {showCostColumns && (
+                  <SummaryCell icon={<Wallet size={20} />} label="Total Cost" value={formatCurr(totals.cost)} note="What the goods cost" tone="red" />
+                )}
+                {showCostColumns && (
+                  <SummaryCell
+                    icon={<TrendingUp size={20} />}
+                    label="Total Profit"
+                    value={formatCurr(totals.profit)}
+                    tone={totals.profit >= 0 ? 'green' : 'red'}
+                    strong
+                  />
+                )}
               </div>
             </section>
           </div>
@@ -672,9 +746,12 @@ export default function CustomerLedger() {
                     <th className="px-4 py-3 text-left">Reference</th>
                     <th className="px-4 py-3 text-right">Previous Due</th>
                     <th className="px-4 py-3 text-right">Purchase</th>
+                    <th className="px-4 py-3 text-right">Discount %</th>
                     <th className="px-4 py-3 text-right">Discount</th>
                     <th className="px-4 py-3 text-right">Payment</th>
                     <th className="px-4 py-3 text-right">Current Due</th>
+                    {showCostColumns && <th className="px-4 py-3 text-right">Cost</th>}
+                    {showCostColumns && <th className="px-4 py-3 text-right">Profit</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -693,16 +770,35 @@ export default function CustomerLedger() {
                       </td>
                       <td className="px-4 py-3 text-right font-semibold text-slate-700">{formatCurr(entry.previous_due)}</td>
                       <td className="px-4 py-3 text-right font-bold text-brand-green">{entry.purchase ? formatCurr(entry.purchase) : <ZeroAmount />}</td>
+                      {/* The discount as a share of what it came off - of the
+                          invoice on a sale, of the outstanding due on a
+                          payment. Blank, not "0%", when nothing was given. */}
+                      <td className="px-4 py-3 text-right text-xs font-semibold text-brand-red">
+                        {formatPct(discountPct(entry)) || <ZeroAmount />}
+                      </td>
                       <td className="px-4 py-3 text-right font-bold text-brand-red">{entry.discount ? formatCurr(entry.discount) : <ZeroAmount />}</td>
                       <td className="px-4 py-3 text-right font-bold text-brand-green">{entry.payment ? formatCurr(entry.payment) : <ZeroAmount />}</td>
                       <td className={`px-4 py-3 text-right text-base font-extrabold ${entry.current_due > 0 ? 'text-brand-red' : 'text-brand-green'}`}>
                         {formatCurr(entry.current_due)}
                       </td>
+                      {showCostColumns && (
+                        <td className="px-4 py-3 text-right font-semibold text-slate-600">
+                          {entry.purchase ? formatCurr(Number(entry.cost || 0)) : <ZeroAmount />}
+                        </td>
+                      )}
+                      {showCostColumns && (() => {
+                        const profit = rowProfit(entry)
+                        return (
+                          <td className={`px-4 py-3 text-right font-bold ${profit === null ? 'text-slate-400' : profit >= 0 ? 'text-brand-green' : 'text-brand-red'}`}>
+                            {profit === null ? <ZeroAmount /> : formatCurr(profit)}
+                          </td>
+                        )
+                      })()}
                     </tr>
                   ))}
                   {visibleLedger.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="py-10 text-center text-slate-400">
+                      <td colSpan={showCostColumns ? 12 : 10} className="py-10 text-center text-slate-400">
                         {t('ledger_noTx', 'No transaction history found')}
                       </td>
                     </tr>
@@ -713,6 +809,110 @@ export default function CustomerLedger() {
           </section>
         </div>
       )}
+
+      {/* The statement, shown before it is printed.
+          Print used to go straight to the browser dialog, so the first sight
+          of the page a customer is about to be handed was the paper. */}
+      {statementOpen && selectedCustomer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setStatementOpen(false)} />
+          <div className="relative flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
+              <h3 className="text-lg font-semibold text-slate-800">{t('ledger_stmtPreview', 'Statement preview')}</h3>
+              <div className="flex items-center gap-2">
+                <button type="button" className="btn-primary h-9" onClick={printLedger}>
+                  <Printer size={15} /> Print
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('common_close')}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                  onClick={() => setStatementOpen(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+              <div className="mb-4 text-center">
+                <p className="text-base font-bold text-slate-900">{businessName}</p>
+                <p className="mt-0.5 text-sm font-semibold uppercase tracking-wide text-slate-700">
+                  {t('ledger_stmtHead', 'Customer Statement')}
+                </p>
+              </div>
+
+              <div className="mb-4 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+                <div><span className="font-semibold text-slate-700">Customer:</span> <span className="text-slate-600">{selectedCustomer.name || '-'}</span></div>
+                <div><span className="font-semibold text-slate-700">Date:</span> <span className="text-slate-600">{formatDate(new Date())}</span></div>
+                <div><span className="font-semibold text-slate-700">Phone:</span> <span className="text-slate-600">{selectedCustomer.phone || '-'}</span></div>
+                <div><span className="font-semibold text-slate-700">Address:</span> <span className="text-slate-600">{selectedCustomer.address || '-'}</span></div>
+              </div>
+
+              <TableScroller wrapClassName="rounded-xl border border-slate-200" className="max-h-[46vh] overflow-auto">
+                <table className="w-full min-w-[760px] text-xs">
+                  <thead className="table-header">
+                    <tr>
+                      <th className="whitespace-nowrap px-3 py-2 text-left">Date</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-left">Type</th>
+                      <th className="px-3 py-2 text-left">Reference</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Previous Due</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Purchase</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Discount %</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Discount</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Payment</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Current Due</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleLedger.map(entry => (
+                      <tr key={`stmt-${entry.id}`} className="table-row align-top">
+                        <td className="whitespace-nowrap px-3 py-2">{formatDate(entry.date)}</td>
+                        <td className="whitespace-nowrap px-3 py-2">{entry.entry_type === 'sale' ? 'Sale' : 'Payment'}</td>
+                        <td className="max-w-[220px] break-words px-3 py-2">
+                          <span className="font-mono font-semibold text-slate-700">{entry.reference || '-'}</span>
+                          <span className="block text-[11px] text-slate-400">{entry.description}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatCurr(entry.previous_due)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{entry.purchase ? formatCurr(entry.purchase) : '-'}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatPct(discountPct(entry)) || '-'}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{entry.discount ? formatCurr(entry.discount) : '-'}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{entry.payment ? formatCurr(entry.payment) : '-'}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{formatCurr(entry.current_due)}</td>
+                      </tr>
+                    ))}
+                    {visibleLedger.length === 0 && (
+                      <tr><td colSpan={9} className="py-8 text-center text-slate-400">{t('ledger_noTx', 'No transaction history found')}</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </TableScroller>
+
+              <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1.5 text-sm sm:grid-cols-5">
+                <StatementTotal label="Opening Due" value={formatCurr(summary.openingDue)} />
+                <StatementTotal label="Total Purchase" value={formatCurr(summary.totalPurchase)} />
+                <StatementTotal label="Total Discount" value={formatCurr(summary.totalDiscount)} />
+                <StatementTotal label="Total Payment" value={formatCurr(summary.totalPaid)} />
+                <StatementTotal label="Current Due" value={formatCurr(summary.currentDue)} strong />
+              </div>
+
+              <div className="mt-12 flex justify-between text-sm text-slate-600">
+                <div className="w-56 border-t border-slate-300 pt-2 text-center">Customer Signature</div>
+                <div className="w-56 border-t border-slate-300 pt-2 text-center">For {businessName || 'the shop'}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StatementTotal({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold text-slate-500">{label}</p>
+      <p className={`mt-0.5 tabular-nums ${strong ? 'text-base font-extrabold text-brand-red' : 'font-bold text-slate-800'}`}>{value}</p>
     </div>
   )
 }

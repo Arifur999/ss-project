@@ -959,6 +959,47 @@
     font-size: 8px;
   }
 
+  /* The figures the statement is signed against, and the signatures. A
+     statement handed to a customer without them is a printout, not a
+     document somebody can hold the shop to. */
+  .customer-ledger-print-totals {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+    border: 1px solid #cbd5e1;
+    padding: 10px;
+  }
+
+  .customer-ledger-print-totals span {
+    display: block;
+    color: #475569;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .customer-ledger-print-totals strong {
+    display: block;
+    margin-top: 2px;
+    color: #0f172a;
+    font-size: 11px;
+  }
+
+  .customer-ledger-print-sign {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 48px;
+    font-size: 10px;
+  }
+
+  .customer-ledger-print-sign div {
+    width: 180px;
+    border-top: 1px solid #94a3b8;
+    padding-top: 6px;
+    text-align: center;
+  }
+
   .customer-ledger-print th,
   .customer-ledger-print td {
     border: 1px solid #cbd5e1;
