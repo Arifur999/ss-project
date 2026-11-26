@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { filterMemos, memoRows, memoSuppliers, memoTotals, productRows, productTotals } from './receiveLedger'
+import {
+  daysBetween, filterMemos, memoRows, memoSuppliers, memoTotals, productRows, productTotals, waitBreakdown,
+} from './receiveLedger'
 
 const line = (over: Record<string, any> = {}) => ({
   id: 'rc-1',
   received_qty: 2,
   purchase_item: { product_code: '188351', product_name: 'Dolna', qty: 5, actual_dp: 1000, dp_price: 1200, discount_pct: 10 },
-  purchase: { id: 'po-1', si_no: 'PO-2611-4620' },
+  purchase: { id: 'po-1', si_no: 'PO-2611-4620', date: '2026-11-04' },
   ...over,
 })
 
@@ -91,6 +93,62 @@ describe('memoRows', () => {
     expect(row.driverName).toBe('Kamal Hossain')
     expect(row.receiver).toBe('Abdul Karim')
     expect(row.receiverPhone).toBe('01700-000201')
+  })
+})
+
+describe('daysBetween', () => {
+  it('counts calendar days, whatever o’clock either happened', () => {
+    expect(daysBetween('2026-11-04', '2026-11-24')).toBe(20)
+    expect(daysBetween('2026-11-04T23:50:00', '2026-11-05T00:10:00')).toBe(1)
+  })
+
+  it('is zero for same-day delivery, not one', () => {
+    expect(daysBetween('2026-11-24', '2026-11-24')).toBe(0)
+  })
+
+  it('never goes negative, and says nothing for a date it cannot read', () => {
+    expect(daysBetween('2026-11-24', '2026-11-04')).toBe(0)
+    expect(daysBetween('', '2026-11-24')).toBeNull()
+    expect(daysBetween('2026-11-04', 'nonsense')).toBeNull()
+  })
+})
+
+describe('waitBreakdown', () => {
+  it('leaves a short wait in days', () => {
+    expect(waitBreakdown(20)).toEqual({ months: 0, days: 20 })
+  })
+
+  it('splits a long one, because "65 days" has to be divided before it means anything', () => {
+    expect(waitBreakdown(65)).toEqual({ months: 2, days: 5 })
+    expect(waitBreakdown(60)).toEqual({ months: 2, days: 0 })
+  })
+
+  it('says nothing rather than zero when the wait is unknown', () => {
+    expect(waitBreakdown(null)).toBeNull()
+  })
+})
+
+describe('how long the supplier took', () => {
+  it('is the order date to the delivery date, on every line', () => {
+    const [row] = memoRows([memo({ date: '2026-11-24' })])
+    expect(row.lines[0].orderDate).toBe('2026-11-04')
+    expect(row.lines[0].waitedDays).toBe(20)
+  })
+
+  it('reaches the product view, which is where it is read', () => {
+    const products = productRows(memoRows([memo({ date: '2026-11-24' })]))
+    expect(products[0].waitedDays).toBe(20)
+  })
+
+  /**
+   * Backfilled rows and odd data have no order date. A blank cell is honest;
+   * "0 days" would read as same-day delivery.
+   */
+  it('is blank when the order has no date to count from', () => {
+    const [row] = memoRows([memo({
+      purchase_receives: [line({ purchase: { si_no: 'PO-1', date: null } })],
+    })])
+    expect(row.lines[0].waitedDays).toBeNull()
   })
 })
 

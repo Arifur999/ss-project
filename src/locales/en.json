@@ -1165,5 +1165,8 @@
   "rlg_signSupplier": "Supplier / Carrier",
   "rlg_printPreview": "Print preview",
   "rcv_addNote": "Add Note",
-  "rcv_editNote": "Edit Note"
+  "rcv_editNote": "Edit Note",
+  "rlg_colDuration": "Duration",
+  "rlg_durDays": "{d} days",
+  "rlg_durMonths": "{m} months {d} days"
 }

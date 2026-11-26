@@ -21,7 +21,7 @@ export interface MemoItemLike {
     dp_price?: number | string | null
     discount_pct?: number | string | null
   } | null
-  purchase?: { id?: string | null; si_no?: string | null } | null
+  purchase?: { id?: string | null; si_no?: string | null; date?: string | null } | null
 }
 
 export interface MemoLike {
@@ -56,6 +56,15 @@ export interface MemoLine {
    * on a document somebody signed last month.
    */
   pendingAfter: number | null
+  /** When the order these goods settle was placed. */
+  orderDate: string
+  /**
+   * How long the supplier took: order date to delivery date.
+   *
+   * null when the order has no date to count from - better a blank cell than
+   * a confident "0 days" that means "we do not know".
+   */
+  waitedDays: number | null
 }
 
 export interface MemoRow {
@@ -105,11 +114,40 @@ function lineCost(item: MemoItemLike['purchase_item']): number {
   return dp > 0 ? dp * (1 - discount / 100) : 0
 }
 
+/**
+ * Whole days from one date to another, or null if either cannot be read.
+ *
+ * Compared as calendar days, not as a span of hours: goods ordered on Monday
+ * and delivered on Tuesday took one day, whatever o'clock either happened.
+ */
+export function daysBetween(from: string, to: string): number | null {
+  const start = new Date(from)
+  const end = new Date(to)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null
+  const a = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())
+  const b = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate())
+  return Math.max(0, Math.round((b - a) / 86_400_000))
+}
+
+/**
+ * A wait in the words a person uses for it.
+ *
+ * Under a month, days alone; over it, months and the remainder - "2 months 5
+ * days" is read at a glance where "65 days" has to be divided first.
+ */
+export function waitBreakdown(days: number | null): { months: number; days: number } | null {
+  if (days === null || !Number.isFinite(days)) return null
+  const whole = Math.max(0, Math.round(days))
+  return { months: Math.floor(whole / 30), days: whole % 30 }
+}
+
 export function memoRows(memos: MemoLike[]): MemoRow[] {
   return (memos || []).map(memo => {
+    const memoDate = String(memo.date || '')
     const lines: MemoLine[] = (memo.purchase_receives || []).map(entry => {
       const qty = num(entry.received_qty)
       const cost = lineCost(entry.purchase_item)
+      const orderDate = String(entry.purchase?.date || '')
       return {
         id: String(entry.id),
         code: String(entry.purchase_item?.product_code || ''),
@@ -122,6 +160,8 @@ export function memoRows(memos: MemoLike[]): MemoRow[] {
         pendingAfter: entry.pending_after == null || entry.pending_after === ''
           ? null
           : num(entry.pending_after),
+        orderDate,
+        waitedDays: orderDate && memoDate ? daysBetween(orderDate, memoDate) : null,
       }
     })
 

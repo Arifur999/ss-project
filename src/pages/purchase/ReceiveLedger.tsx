@@ -16,7 +16,7 @@ import { openPrintDialog } from '../../lib/printTable'
 import { inPeriod, type Period } from '../../lib/periodFilter'
 import { readRememberedBusinessContact, readRememberedBusinessName } from '../../lib/businessBrand'
 import {
-  filterMemos, memoRows, memoSuppliers, memoTotals, productRows, productTotals, type MemoRow,
+  filterMemos, memoRows, memoSuppliers, memoTotals, productRows, productTotals, waitBreakdown, type MemoRow,
 } from '../../lib/receiveLedger'
 import { deleteReceiveMemo, getReceiveMemos } from '../../services/purchase.services'
 
@@ -67,6 +67,17 @@ export default function ReceiveLedger() {
   const products = useMemo(() => productRows(rows, query), [rows, query])
   const suppliers = useMemo(() => memoSuppliers(allRows), [allRows])
 
+  /**
+   * How long the supplier took, in words. Blank when the order carries no
+   * date to count from, rather than a confident "0 days".
+   */
+  function waitLabel(days: number | null): string {
+    const wait = waitBreakdown(days)
+    if (!wait) return ''
+    if (wait.months === 0) return t('rlg_durDays').replace('{d}', String(wait.days))
+    return t('rlg_durMonths').replace('{m}', String(wait.months)).replace('{d}', String(wait.days))
+  }
+
   const totals = memoTotals(rows)
   const itemTotals = productTotals(products)
   const hasFilter = !!(query || supplier || period !== 'all')
@@ -103,15 +114,15 @@ export default function ReceiveLedger() {
           { label: t('rlg_colMemo') }, { label: t('common_date') }, { label: t('purchase_colSupplier') },
           { label: t('rlg_colCode') }, { label: t('purchase_colProduct') },
           { label: t('purchase_colQty'), align: 'right' }, { label: t('rlg_colValue'), align: 'right' },
-          { label: t('rlg_colReceiver') },
+          { label: t('rlg_colReceiver') }, { label: t('rlg_colDuration') },
         ],
         rows: products.map(row => [
           row.memoNo, formatDateShort(row.date), row.supplier, row.code, row.name,
-          row.qty, formatCurr(row.value), row.receiver,
+          row.qty, formatCurr(row.value), row.receiver, waitLabel(row.waitedDays) || '-',
         ]),
         totalRow: [
           `${t('rlg_products')}: ${itemTotals.products}`, '', '', '', '',
-          String(itemTotals.qty), formatCurr(itemTotals.amount), '',
+          String(itemTotals.qty), formatCurr(itemTotals.amount), '', '',
         ],
         foot: `${t('rlg_products')}: ${itemTotals.products} · ${t('purchase_colQty')}: ${itemTotals.qty}`,
       }
@@ -253,7 +264,7 @@ export default function ReceiveLedger() {
                       {row.supplier}
                     </button>
                   </td>
-                  <td className="px-4 py-2.5 text-slate-600">{row.vehicle || <NoValue />}</td>
+                  <td className="max-w-[180px] break-words px-4 py-2.5 text-slate-600">{row.vehicle || <NoValue />}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{row.items}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{row.qty}</td>
                   <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">{formatCurr(row.amount)}</td>
@@ -286,21 +297,29 @@ export default function ReceiveLedger() {
                 <th className="px-4 py-3 text-right">{t('purchase_colQty')}</th>
                 <th className="px-4 py-3 text-right">{t('rlg_colValue')}</th>
                 <th className="px-4 py-3 text-left">{t('rlg_colReceiver')}</th>
+                <th className="whitespace-nowrap px-4 py-3 text-left">{t('rlg_colDuration')}</th>
                 <th className="px-4 py-3 text-right">{t('common_actions')}</th>
               </tr>
             </thead>
             <tbody>
-              {loading && <TableSkeleton rows={5} cols={9} />}
+              {loading && <TableSkeleton rows={5} cols={10} />}
               {!loading && products.map(row => (
-                <tr key={row.id} className="table-row">
-                  <td className="px-4 py-2.5 font-medium text-slate-700">{row.memoNo}</td>
-                  <td className="px-4 py-2.5 text-slate-600">{formatDateShort(row.date)}</td>
+                <tr key={row.id} className="table-row align-top">
+                  <td className="whitespace-nowrap px-4 py-2.5 font-medium text-slate-700">{row.memoNo}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{formatDateShort(row.date)}</td>
                   <td className="px-4 py-2.5 text-slate-700">{row.supplier}</td>
-                  <td className="px-4 py-2.5 text-slate-600">{row.code}</td>
-                  <td className="px-4 py-2.5 font-medium text-slate-800">{row.name}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{row.qty}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{formatCurr(row.value)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">{row.code}</td>
+                  {/* Names run to "Wooden Dining-HTDH-321-2-Marble Top(Crema
+                      Nuova Premium-Turkey)(8 Seater)". Bounded and wrapped, so
+                      one long name cannot stretch the table and push the money
+                      off the right-hand edge. */}
+                  <td className="max-w-[260px] break-words px-4 py-2.5 font-medium text-slate-800">{row.name}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-slate-700">{row.qty}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-slate-700">{formatCurr(row.value)}</td>
                   <td className="px-4 py-2.5 text-slate-600">{row.receiver || <NoValue />}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">
+                    {row.waitedDays === null ? <NoValue /> : waitLabel(row.waitedDays)}
+                  </td>
                   <td className="px-4 py-2.5 text-right">
                     <IconButton
                       label={t('rlg_view')}
@@ -312,7 +331,7 @@ export default function ReceiveLedger() {
                 </tr>
               ))}
               {!loading && products.length === 0 && (
-                <tr><td colSpan={9} className="py-10 text-center text-slate-400">{t('rlg_noProducts')}</td></tr>
+                <tr><td colSpan={10} className="py-10 text-center text-slate-400">{t("rlg_noProducts")}</td></tr>
               )}
             </tbody>
           </table>
@@ -414,10 +433,16 @@ ${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${es
 
   function MemoSheet({ row, onClose }: { row: MemoRow; onClose: () => void }) {
     return (
-      <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4">
+      // A real delivery runs to twenty lines or more with product names like
+      // "Fixed Visitor Chair-HCFVM-201-B-6-3". At max-w-3xl those eight
+      // columns could not fit, so the table scrolled sideways with the money
+      // column off the edge, and the whole dialog grew down the page instead
+      // of scrolling inside itself. Wide enough for the columns, and the sheet
+      // scrolls within a bounded height.
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-        <div className="relative my-6 w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+        <div className="relative flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
             <h3 className="text-lg font-semibold text-slate-800">{t('rlg_memoTitle')}</h3>
             <div className="flex items-center gap-2">
               <button type="button" className="btn-secondary h-9" onClick={() => printMemo(row)}>
@@ -429,7 +454,7 @@ ${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${es
             </div>
           </div>
 
-          <div className="px-6 py-5">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
               <Field label={t('rlg_memoNo')} value={row.memoNo} />
               <Field label={t('rcv_date')} value={formatDateShort(row.date)} />
@@ -443,41 +468,44 @@ ${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${es
             </div>
 
             <TableScroller wrapClassName="mt-4 rounded-xl border border-slate-200" className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              {/* Only the product name is allowed to take the space it needs
+                  and wrap; everything else is a number or a code and stays on
+                  one line, so no column can be squeezed off the right edge. */}
+              <table className="w-full min-w-[720px] table-auto text-sm">
                 <thead className="table-header">
                   <tr>
-                    <th className="px-3 py-2.5 text-left">#</th>
-                    <th className="px-3 py-2.5 text-left">{t('rlg_colCode')}</th>
+                    <th className="w-10 px-3 py-2.5 text-left">#</th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-left">{t('rlg_colCode')}</th>
                     <th className="px-3 py-2.5 text-left">{t('purchase_colProduct')}</th>
-                    <th className="px-3 py-2.5 text-left">{t('pending_colPo')}</th>
-                    <th className="px-3 py-2.5 text-right">{t('pending_colOrdered')}</th>
-                    <th className="px-3 py-2.5 text-right">{t('rcv_now')}</th>
-                    <th className="px-3 py-2.5 text-right">{t('rcv_after')}</th>
-                    <th className="px-3 py-2.5 text-right">{t('rlg_colValue')}</th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-left">{t('pending_colPo')}</th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-right">{t('pending_colOrdered')}</th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-right">{t('rcv_now')}</th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-right">{t('rcv_after')}</th>
+                    <th className="whitespace-nowrap px-3 py-2.5 text-right">{t('rlg_colValue')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {row.lines.map((line, index) => (
-                    <tr key={line.id} className="table-row">
+                    <tr key={line.id} className="table-row align-top">
                       <td className="px-3 py-2 text-slate-500">{index + 1}</td>
-                      <td className="px-3 py-2 text-slate-600">{line.code}</td>
-                      <td className="px-3 py-2 font-medium text-slate-800">{line.name}</td>
-                      <td className="px-3 py-2 text-slate-600">{line.siNo}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-slate-600">{line.ordered}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-slate-800">{line.qty}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-600">{line.code}</td>
+                      <td className="break-words px-3 py-2 font-medium text-slate-800">{line.name}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-600">{line.siNo}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">{line.ordered}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-800">{line.qty}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
                         {line.pendingAfter === null ? <NoValue /> : line.pendingAfter}
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-slate-700">{formatCurr(line.value)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-700">{formatCurr(line.value)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-slate-200 bg-neutral-50 font-bold">
-                    <td className="px-3 py-2.5" colSpan={5}>{t('rlg_memoTotal')}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{row.qty}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5" colSpan={5}>{t('rlg_memoTotal')}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{row.qty}</td>
                     <td className="px-3 py-2.5" />
-                    <td className="px-3 py-2.5 text-right tabular-nums">{formatCurr(row.amount)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{formatCurr(row.amount)}</td>
                   </tr>
                 </tfoot>
               </table>

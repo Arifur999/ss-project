@@ -1165,5 +1165,8 @@
   "rlg_signSupplier": "সাপ্লায়ার / বাহক",
   "rlg_printPreview": "প্রিন্ট প্রিভিউ",
   "rcv_addNote": "নোট যোগ করুন",
-  "rcv_editNote": "নোট এডিট"
+  "rcv_editNote": "নোট এডিট",
+  "rlg_colDuration": "সময় লেগেছে",
+  "rlg_durDays": "{d} দিন",
+  "rlg_durMonths": "{m} মাস {d} দিন"
 }
