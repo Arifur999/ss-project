@@ -229,8 +229,8 @@ describe('the permission list itself', () => {
    * you edit the number.
    */
   it('hashes to the value the backend also asserts', () => {
-    expect(PERMISSION_FINGERPRINT).toBe('61-dd87899e')
-    expect(PAGE_PERMISSIONS).toHaveLength(52)
+    expect(PERMISSION_FINGERPRINT).toBe('59-17a77c71')
+    expect(PAGE_PERMISSIONS).toHaveLength(50)
     expect(DELETE_PERMISSIONS).toHaveLength(9)
   })
 
@@ -362,7 +362,7 @@ describe('ROUTE_ACCESS', () => {
 describe('permissionLabel', () => {
   it('names a page the way the Permissions screen does', () => {
     expect(permissionLabel('page:sales.ledger')).toBe('Sales - Sales Ledger')
-    expect(permissionLabel('page:purchase.received')).toBe('Purchase - Product Received')
+    expect(permissionLabel('page:purchase.pending')).toBe('Purchase - Pending Products')
   })
 
   it('uses the box title alone where the box holds one page', () => {

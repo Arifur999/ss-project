@@ -166,8 +166,6 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { name: 'page:purchase.ledger', label: 'Invoice Ledger' },
       { name: 'page:purchase.pending', label: 'Pending Products' },
       { name: 'page:purchase.receiveLedger', label: 'Receive Ledger' },
-      { name: 'page:purchase.received', label: 'Product Received' },
-      { name: 'page:purchase.history', label: 'Product History' },
     ],
     deletePermission: 'act:purchase.delete',
   },
@@ -312,7 +310,7 @@ export const PERMISSION_TEMPLATES: Record<string, string[]> = {
     'page:dashboard.overview',
     'page:products.list', 'page:products.update-price',
     'page:inventory.stock',
-    'page:purchase.orders', 'page:purchase.drafts', 'page:purchase.ledger', 'page:purchase.pending', 'page:purchase.receiveLedger', 'page:purchase.received', 'page:purchase.history',
+    'page:purchase.orders', 'page:purchase.drafts', 'page:purchase.ledger', 'page:purchase.pending', 'page:purchase.receiveLedger',
     'page:damage.dashboard', 'page:damage.entries', 'page:damage.receive', 'page:damage.transactions',
     'page:supplier.dashboard', 'page:supplier.report', 'page:supplier.ledger', 'page:supplier.targets',
     'act:products.delete',
@@ -398,8 +396,6 @@ export const ROUTE_ACCESS: Record<string, Access> = {
   '/purchase/ledger': 'page:purchase.ledger',
   '/purchase/pending-products': 'page:purchase.pending',
   '/purchase/receive-ledger': 'page:purchase.receiveLedger',
-  '/purchase/product-received': 'page:purchase.received',
-  '/purchase/history': 'page:purchase.history',
 
   '/inventory': 'page:inventory.stock',
 

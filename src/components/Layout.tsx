@@ -138,8 +138,6 @@ export default function Layout() {
         { key: 'purchaseLedger', label: t('nav_invoiceLedger', 'Invoice Ledger'), icon: <FileText size={16} />, path: '/purchase/ledger' },
         { key: 'pendingProducts', label: t('nav_pendingProducts', 'Pending Products'), icon: <Package size={16} />, path: '/purchase/pending-products' },
         { key: 'receiveLedger', label: t('nav_receiveLedger', 'Receive Ledger'), icon: <ClipboardText size={16} />, path: '/purchase/receive-ledger' },
-        { key: 'productReceived', label: t('nav_productReceived'), icon: <Package size={16} />, path: '/purchase/product-received' },
-        { key: 'purchaseHistory', label: t('nav_productHistory', 'Product History'), icon: <BookOpen size={16} />, path: '/purchase/history' },
       ],
     },
     { key: 'inventory', label: t('nav_inventory'), icon: <Warehouse size={18} weight="duotone" />, path: '/inventory' },
