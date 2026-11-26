@@ -156,7 +156,6 @@ export default function Layout() {
         { key: 'salesNew', label: t('sales_newEntry'), icon: <Plus size={16} />, path: '/sales' },
         { key: 'salesDrafts', label: t('nav_draftSales', 'Draft Sales'), icon: <FileText size={16} />, path: '/sales/drafts' },
         { key: 'salesLedger', label: t('sales_ledger', 'Sales Ledger'), icon: <FileText size={16} />, path: '/sales/ledger' },
-        { key: 'salesHistory', label: t('nav_salesHistory'), icon: <BookOpen size={16} />, path: '/sales/history' },
       ],
     },
     {

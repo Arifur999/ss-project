@@ -53,7 +53,6 @@ const ReceiveLedger = lazyWithReload(() => import('./pages/purchase/ReceiveLedge
 const DraftSales = lazyWithReload(() => import('./pages/sales/DraftSales'))
 const Inventory = lazyWithReload(() => import('./pages/Inventory'))
 const Sales = lazyWithReload(() => import('./pages/Sales'))
-const SalesHistory = lazyWithReload(() => import('./pages/SalesHistory'))
 const CustomerList = lazyWithReload(() => import('./pages/customers/CustomerList'))
 const CustomerDueReceived = lazyWithReload(() => import('./pages/customers/CustomerDueReceived'))
 const CustomerLedger = lazyWithReload(() => import('./pages/customers/CustomerLedger'))
@@ -268,7 +267,6 @@ function AppRoutes() {
         <Route path="/sales" element={<Sales />} />
         <Route path="/sales/ledger" element={<Sales />} />
         <Route path="/sales/drafts" element={<DraftSales />} />
-        <Route path="/sales/history" element={<SalesHistory />} />
         <Route path="/customers" element={<CustomerList />} />
         <Route path="/customers/due-received" element={<CustomerDueReceived />} />
         <Route path="/customers/ledger" element={<CustomerLedger />} />

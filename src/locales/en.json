@@ -1168,5 +1168,8 @@
   "rcv_editNote": "Edit Note",
   "rlg_colDuration": "Duration",
   "rlg_durDays": "{d} days",
-  "rlg_durMonths": "{m} months {d} days"
+  "rlg_durMonths": "{m} months {d} days",
+  "sales_viewInvoice": "Invoice wise",
+  "sales_viewProduct": "Product wise",
+  "sales_countInvoices": "Invoices"
 }

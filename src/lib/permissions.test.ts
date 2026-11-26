@@ -145,7 +145,7 @@ describe('the orphan delete rule', () => {
     const sales = PERMISSION_GROUPS.find(group => group.key === 'sales')!
     expect(groupIsOpen(sales, [])).toBe(false)
     expect(groupIsOpen(sales, ['page:customers.list'])).toBe(false)
-    expect(groupIsOpen(sales, ['page:sales.history'])).toBe(true)
+    expect(groupIsOpen(sales, ['page:sales.ledger'])).toBe(true)
   })
 })
 
@@ -229,8 +229,8 @@ describe('the permission list itself', () => {
    * you edit the number.
    */
   it('hashes to the value the backend also asserts', () => {
-    expect(PERMISSION_FINGERPRINT).toBe('59-17a77c71')
-    expect(PAGE_PERMISSIONS).toHaveLength(50)
+    expect(PERMISSION_FINGERPRINT).toBe('58-c6a3293c')
+    expect(PAGE_PERMISSIONS).toHaveLength(49)
     expect(DELETE_PERMISSIONS).toHaveLength(9)
   })
 

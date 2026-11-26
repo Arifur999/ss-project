@@ -191,7 +191,6 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { name: 'page:sales.new', label: 'New Sales Entry' },
       { name: 'page:sales.drafts', label: 'Draft Sales' },
       { name: 'page:sales.ledger', label: 'Sales Ledger' },
-      { name: 'page:sales.history', label: 'Sales History' },
     ],
     deletePermission: 'act:sales.delete',
   },
@@ -301,7 +300,7 @@ export const PERMISSION_TEMPLATES: Record<string, string[]> = {
   manager: PAGE_PERMISSIONS,
   sales_staff: [
     'page:dashboard.overview',
-    'page:sales.new', 'page:sales.drafts', 'page:sales.ledger', 'page:sales.history',
+    'page:sales.new', 'page:sales.drafts', 'page:sales.ledger',
     'page:customers.dashboard', 'page:customers.list', 'page:customers.due-received', 'page:customers.ledger',
     'page:products.list',
     'page:inventory.stock',
@@ -408,7 +407,6 @@ export const ROUTE_ACCESS: Record<string, Access> = {
   '/sales': 'page:sales.new',
   '/sales/drafts': 'page:sales.drafts',
   '/sales/ledger': 'page:sales.ledger',
-  '/sales/history': 'page:sales.history',
 
   '/customers/dashboard': 'page:customers.dashboard',
   '/customers': 'page:customers.list',

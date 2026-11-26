@@ -14,6 +14,7 @@ import { useReactToPrint } from 'react-to-print'
 import { useLang } from '../context/LanguageContext'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useProgressiveRows } from '../lib/useProgressiveRows'
+import { saleProductRows, saleProductTotals } from '../lib/saleDelivery'
 import { addRecycleItem } from '../lib/recycleBin'
 import { customerCurrentDue, saleDue } from './customers/customerDashboardData'
 import { createOpeningStockBatch, recalculateFifoSaleCosts, releaseFifoForSaleItem, setManualCostForSaleItem } from '../lib/fifoInventory'
@@ -157,6 +158,8 @@ export default function Sales() {
   // Search states
   const [search, setSearch] = useState('') // For history search
   const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'pending' | 'partial' | 'delivered'>('all')
+  /** Invoice by invoice, or line by line. The design's two ledger views. */
+  const [ledgerView, setLedgerView] = useState<'invoice' | 'product'>('invoice')
   const [ledgerDateFilter, setLedgerDateFilter] = useState<LedgerDateFilter>('all')
   const [customDateFrom, setCustomDateFrom] = useState('')
   const [customDateTo, setCustomDateTo] = useState('')
@@ -1716,6 +1719,26 @@ export default function Sales() {
   // Draws a slice at a time and grows as the reader scrolls. Every sale stays
   // in memory, so the total above and the filters below are unchanged.
   const ledgerRows = useProgressiveRows(filteredSales, { initial: 40, step: 40 })
+
+  /**
+   * The same sales read line by line - what the Sales History page used to be,
+   * now a tab here, because it answers a question about the ledger rather than
+   * a separate one: which PRODUCTS went out, and which are still waiting.
+   *
+   * Built from the date-and-search filter, then filtered again per line, so a
+   * half-delivered invoice shows its delivered bed under Delivered and its
+   * waiting wardrobe under Pending.
+   */
+  const ledgerProductRows = useMemo(
+    () => saleProductRows(
+      sales.filter(sale => isSaleInLedgerDateRange(sale)),
+      { query: search, delivery: deliveryFilter },
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sales, search, deliveryFilter, ledgerDateFilter, customDateFrom, customDateTo],
+  )
+  const ledgerProductTotals = saleProductTotals(ledgerProductRows)
+  const productRowsShown = useProgressiveRows(ledgerProductRows, { initial: 40, step: 40 })
   const deliveryFilterOptions = [
     { key: 'all', label: 'All' },
     { key: 'pending', label: 'Pending' },
@@ -2720,12 +2743,101 @@ export default function Sales() {
                 </button>
               ))}
             </div>
+            {/* Invoice by invoice, or line by line. The second view is what
+                the Sales History page used to be: it belongs here, because it
+                answers a question about this ledger rather than its own. */}
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+              {([['invoice', t('sales_viewInvoice', 'Invoice wise')], ['product', t('sales_viewProduct', 'Product wise')]] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={ledgerView === key}
+                  onClick={() => setLedgerView(key)}
+                  className={`min-w-[96px] rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                    ledgerView === key ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-neutral-100 hover:text-slate-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="card px-4 py-2 text-sm min-w-fit flex items-center bg-white shadow-sm border border-slate-100">
-              {t('sales_totalSales')}&nbsp;<strong className="text-brand-green">{formatCurr(filteredSalesTotal)}</strong>
+              {ledgerView === 'invoice' ? (
+                <>{t('sales_countInvoices', 'Invoices')}:&nbsp;<strong className="text-slate-800">{filteredSales.length}</strong></>
+              ) : (
+                <>{t('purchase_colQty')}:&nbsp;<strong className="text-slate-800">{ledgerProductTotals.qty}</strong></>
+              )}
+            </div>
+            <div className="card px-4 py-2 text-sm min-w-fit flex items-center bg-white shadow-sm border border-slate-100">
+              {t('sales_totalSales')}&nbsp;
+              <strong className="text-brand-green">
+                {formatCurr(ledgerView === 'invoice' ? filteredSalesTotal : ledgerProductTotals.amount)}
+              </strong>
             </div>
           </div>
 
-          <div className="card min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-0 bg-white">
+          {ledgerView === 'product' && (
+            <div className="card min-h-0 flex-1 overflow-auto p-0 bg-white">
+              <table className="w-full min-w-[960px] text-xs">
+                <thead className="table-header">
+                  <tr className="border-b border-slate-100 bg-white/55">
+                    <th className="whitespace-nowrap px-3 py-2 text-left">Invoice</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-left">{t('sales_colDate')}</th>
+                    <th className="px-3 py-2 text-left">{t('sales_colCustomerName', 'Customer name')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-left">{t('common_phone')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-left">{t('rlg_colCode')}</th>
+                    <th className="px-3 py-2 text-left">{t('purchase_colProduct')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">{t('purchase_colQty')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">Rate</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">{t('sales_colTotal')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-center">Delivery</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {productRowsShown.visible.map(row => (
+                    <tr key={row.id} className="table-row border-b border-slate-100 align-top hover:bg-white/50">
+                      <td className="whitespace-nowrap px-3 py-2 font-mono">{row.invoiceNo || <NoValue />}</td>
+                      <td className="whitespace-nowrap px-3 py-2">{formatDate(row.date)}</td>
+                      <td className="max-w-[180px] break-words px-3 py-2 font-medium text-slate-700">{row.customer || '-'}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-500">{row.phone || <NoValue />}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-500">{row.code || <NoValue />}</td>
+                      {/* Bounded, as on the purchase side: one long product
+                          name must not stretch the table and push the money
+                          column off the right-hand edge. */}
+                      <td className="max-w-[260px] break-words px-3 py-2 font-medium text-slate-800">{row.name}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{row.qty}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-700">{formatCurr(row.rate)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-brand-green">{formatCurr(row.total)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-center">
+                        <span className={`rounded px-2 py-1 text-xs font-medium ${
+                          row.delivery === 'delivered' ? 'bg-green-100 text-green-700' :
+                          row.delivery === 'partial' ? 'bg-slate-100 text-slate-700' :
+                          'bg-brand-orange-soft text-brand-orange'
+                        }`}>
+                          {row.delivery === 'delivered' ? 'Delivered' : row.delivery === 'partial' ? 'Partial' : 'Pending'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {ledgerProductRows.length === 0 && (
+                    <tr>
+                      <td colSpan={10} className="py-10 text-center text-slate-400">{t('sales_noSales')}</td>
+                    </tr>
+                  )}
+                  {productRowsShown.hasMore && (
+                    <tr ref={productRowsShown.sentinelRef as unknown as React.Ref<HTMLTableRowElement>}>
+                      <td colSpan={10} className="py-4 text-center text-sm text-slate-400">
+                        {productRowsShown.visibleCount.toLocaleString()} of {productRowsShown.total.toLocaleString()} shown
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className={`card min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-0 bg-white ${ledgerView === 'product' ? 'hidden' : ''}`}>
             <table className="w-full table-fixed text-xs whitespace-nowrap">
               <colgroup>
                 <col style={{ width: '2%' }} />

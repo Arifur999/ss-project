@@ -1168,5 +1168,8 @@
   "rcv_editNote": "নোট এডিট",
   "rlg_colDuration": "সময় লেগেছে",
   "rlg_durDays": "{d} দিন",
-  "rlg_durMonths": "{m} মাস {d} দিন"
+  "rlg_durMonths": "{m} মাস {d} দিন",
+  "sales_viewInvoice": "ইনভয়েস অনুযায়ী",
+  "sales_viewProduct": "পণ্য অনুযায়ী",
+  "sales_countInvoices": "ইনভয়েস"
 }
