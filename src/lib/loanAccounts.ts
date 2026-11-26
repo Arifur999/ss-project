@@ -221,3 +221,27 @@ export function lenderTypeLabel(type: string | null | undefined): string {
 export function directionLabel(direction: string | null | undefined): string {
   return String(direction || '') === 'given' ? 'Given (Pawna)' : 'Taken (Dena)'
 }
+
+export type LoanRowKind = 'principal' | 'profit' | 'more'
+
+/**
+ * What one transaction row IS, in the words the pages use for it.
+ *
+ * "more" is fresh borrowing, which is not a payment at all: summing it with
+ * repayments would report a loan growing as though it were being settled. It
+ * depends on the account's direction, so the row's own lender is read when no
+ * direction is passed - a list that spans several accounts has a different
+ * answer per row.
+ */
+export function loanRowKind(tx: LoanTxLike & { loan_lenders?: LenderLike | null }, direction?: LoanDirection): LoanRowKind {
+  if (String(tx?.payment_category || 'principal') === 'profit') return 'profit'
+  const dir = direction || directionOf(tx?.loan_lenders || {})
+  return readTx(tx, dir).lent > 0 ? 'more' : 'principal'
+}
+
+/** The row kind, spelled for the column that prints it. */
+export function loanRowKindLabel(kind: LoanRowKind, direction: LoanDirection = 'taken'): string {
+  if (kind === 'profit') return 'Profit / Interest'
+  if (kind === 'more') return direction === 'given' ? 'Gave more' : 'Took more loan'
+  return direction === 'given' ? 'Money back' : 'Principal paid'
+}

@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useLang } from '../../context/LanguageContext'
 import { confirmAction } from '../../components/ConfirmDialog'
 import { buildLoanSummary, categoryDetail, expenseCategoryFields, incomeSourceFields, lenderKey, loanBalanceColor, loanBalanceLabel, loanDisplayName, needsExpenseCategory, needsIncomeSource, transactionAmounts, transactionLabel } from './loanUtils'
+import { directionOf, loanRowKind, loanRowKindLabel, type LoanRowKind } from '../../lib/loanAccounts'
 import { isLoanLenderTableMissing, mergeStoredAndLegacyLoanLenders, mergeStoredAndLoanLenders } from './loanFallback'
 import { addRecycleItem } from '../../lib/recycleBin'
 import TableSkeleton from '../../components/TableSkeleton'
@@ -73,6 +74,8 @@ export default function LoanTransactions() {
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [filterLenderName, setFilterLenderName] = useState('')
+  /** Principal, profit, or fresh borrowing - the design's third filter. */
+  const [filterKind, setFilterKind] = useState<'' | LoanRowKind>('')
   const [errors, setErrors] = useState<LoanTransactionValidationErrors>({})
   const [form, setForm] = useState({ date: todayISO(), lender_id: '', transaction_type: '', payment_category: 'principal', expense_category_id: '', income_source_name: '', amount: 0, account_id: '', notes: '' })
   const [business, setBusiness] = useState<any>(null)
@@ -363,9 +366,10 @@ export default function LoanTransactions() {
     return records.filter(record => {
       if (!inPeriod(String(record.date || ''), period, fromDate, toDate)) return false
       if (filterLenderName && loanDisplayName(record) !== filterLenderName) return false
+      if (filterKind && loanRowKind(record) !== filterKind) return false
       return true
     })
-  }, [records, period, fromDate, toDate, filterLenderName])
+  }, [records, period, fromDate, toDate, filterLenderName, filterKind])
 
   // Draws a slice at a time as the reader scrolls. Every row stays in
   // memory, so totals, filters and exports above are untouched.
@@ -373,6 +377,24 @@ export default function LoanTransactions() {
 
   const totalReceived = filteredRecords.reduce((s, r) => s + transactionAmounts(r).received, 0)
   const totalPaid = filteredRecords.reduce((s, r) => s + transactionAmounts(r).paid, 0)
+
+  /**
+   * What the filtered rows add up to, split the way the loan pages talk:
+   * principal returned, profit paid for the privilege, the two together, and
+   * fresh borrowing - which is not a payment at all and must not be summed
+   * with the rest.
+   */
+  const kindTotals = useMemo(() => {
+    const totals = { principal: 0, profit: 0, more: 0 }
+    for (const record of filteredRecords) {
+      const amounts = transactionAmounts(record)
+      const kind = loanRowKind(record)
+      if (kind === 'profit') totals.profit += amounts.received + amounts.paid
+      else if (kind === 'more') totals.more += amounts.received + amounts.paid
+      else totals.principal += amounts.received + amounts.paid
+    }
+    return { ...totals, total: totals.principal + totals.profit }
+  }, [filteredRecords])
   const lenderFilterOptions = useMemo(() => {
     return Array.from(new Set(records.map(record => loanDisplayName(record)).filter(Boolean))).sort((a, b) => a.localeCompare(b))
   }, [records])
@@ -384,6 +406,7 @@ export default function LoanTransactions() {
     setFromDate('')
     setToDate('')
     setFilterLenderName('')
+    setFilterKind('')
   }
 
   function printTransactions() {
@@ -490,9 +513,15 @@ export default function LoanTransactions() {
     <div className="p-6">
       <PageHeader title="Loan Transactions" subtitle="Receive and payment records" actions={<button onClick={() => { setErrors({}); setShowModal(true) }} className="btn-primary"><Plus size={16} /> New Transaction</button>} />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        <div className="card"><p className="text-xs text-slate-500">Receive</p><p className="text-xl font-bold text-brand-green mt-1">{formatCurr(totalReceived)}</p></div>
-        <div className="card"><p className="text-xs text-slate-500">Payment</p><p className="text-xl font-bold text-brand-red mt-1">{formatCurr(totalPaid)}</p></div>
+      {/* The four figures the design asks of this list. Fresh borrowing is
+          its own card and stays out of the total: it is not a payment, and
+          adding it in would report a loan growing as though it were being
+          settled. */}
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="card"><p className="text-xs text-slate-500">Principal Paid</p><p className="mt-1 text-xl font-bold text-brand-green">{formatCurr(kindTotals.principal)}</p><p className="mt-1 text-xs text-slate-400">Repayments in this list</p></div>
+        <div className="card"><p className="text-xs text-slate-500">Profit / Interest</p><p className="mt-1 text-xl font-bold text-brand-orange">{formatCurr(kindTotals.profit)}</p><p className="mt-1 text-xs text-slate-400">What the loan cost</p></div>
+        <div className="card"><p className="text-xs text-slate-500">Total Paid</p><p className="mt-1 text-xl font-bold text-slate-800">{formatCurr(kindTotals.total)}</p><p className="mt-1 text-xs text-slate-400">Principal plus profit</p></div>
+        <div className="card"><p className="text-xs text-slate-500">New Loan Taken</p><p className="mt-1 text-xl font-bold text-brand-red">{formatCurr(kindTotals.more)}</p><p className="mt-1 text-xs text-slate-400">Borrowed in this period</p></div>
       </div>
 
       <div className="card overflow-x-auto p-0">
@@ -510,6 +539,15 @@ export default function LoanTransactions() {
                 {lenderFilterOptions.map(name => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
+            <label className="min-w-40">
+              <span className="label">Type</span>
+              <select className="input h-10" value={filterKind} onChange={e => setFilterKind(e.target.value as '' | LoanRowKind)}>
+                <option value="">All types</option>
+                <option value="principal">Principal</option>
+                <option value="profit">Profit / Interest</option>
+                <option value="more">New loan taken</option>
+              </select>
+            </label>
             {/* One dropdown rather than two empty date boxes. All Time is the
                 default, which is what somebody opening this page wants to see;
                 the from/to pair only appears under Custom Range. Same control
@@ -522,7 +560,7 @@ export default function LoanTransactions() {
                 to={toDate} setTo={setToDate}
               />
             </label>
-            {(period !== 'all' || filterLenderName) && (
+            {(period !== 'all' || filterLenderName || filterKind) && (
               <button type="button" onClick={clearDateFilter} className="btn-secondary h-10 justify-center px-3" title="Clear filters" aria-label="Clear filters">
                 <X size={16} />
               </button>
@@ -539,10 +577,10 @@ export default function LoanTransactions() {
               <th className="text-left py-2 px-4">Date</th>
               <th className="text-left py-2 px-4">Bank / Person</th>
               <th className="text-left py-2 px-4">Type</th>
-              <th className="text-left py-2 px-4">Category</th>
               <th className="text-left py-2 px-4">Account</th>
-              <th className="text-right py-2 px-4">Receive</th>
-              <th className="text-right py-2 px-4">Payment</th>
+              <th className="text-right py-2 px-4">Principal</th>
+              <th className="text-right py-2 px-4">Profit</th>
+              <th className="text-right py-2 px-4">Total</th>
               <th className="text-left py-2 px-4">Notes</th>
               <th className="text-right py-2 px-4">Action</th>
             </tr>
@@ -550,30 +588,43 @@ export default function LoanTransactions() {
           <tbody>
             {shown.visible.map((record, index) => {
               const amounts = transactionAmounts(record)
-              const isPayment = amounts.type === 'payment'
-              const typeText = isPayment ? 'Paid' : 'Received'
               return (
                 <tr key={record.id} className="table-row">
                   <td className="py-2.5 px-4 text-slate-500">{index + 1}</td>
                   <td className="py-2.5 px-4">{formatDate(record.date)}</td>
                   <td className="py-2.5 px-4 font-medium">{loanDisplayName(record)}</td>
-                  <td className={`py-2.5 px-4 font-medium ${isPayment ? 'text-red-600' : 'text-green-600'}`}>{typeText}</td>
-                  {/* Profit is called out, principal is not: the ordinary case
-                      should not shout, and a profit row is the one whose
-                      absence from the running balance needs explaining. */}
+                  {/* What the row IS, in the account's own words: taking more
+                      loan and paying one back are both "received"/"paid" to
+                      the ledger and opposite things to the borrower. */}
                   <td className="py-2.5 px-4">
-                    {amounts.isProfit
-                      ? <>
-                          <span className="rounded bg-brand-orange-soft px-2 py-0.5 text-xs font-medium text-brand-orange">Profit</span>
-                          {/* Where it landed in Expenses. The question the
-                              owner asks next, answered without a second screen. */}
+                    {(() => {
+                      const kind = loanRowKind(record)
+                      const direction = directionOf(record?.loan_lenders || {})
+                      const tone = kind === 'profit' ? 'badge-orange' : kind === 'more' ? 'badge-red' : 'badge-green'
+                      return (
+                        <>
+                          <span className={tone}>{loanRowKindLabel(kind, direction)}</span>
+                          {/* Where a profit row landed in Expenses or Other
+                              Income. The question asked next, answered here. */}
                           {categoryDetail(record) && <div className="mt-0.5 text-xs text-slate-400">{categoryDetail(record)}</div>}
                         </>
-                      : <span className="text-slate-500">Principal</span>}
+                      )
+                    })()}
                   </td>
                   <td className="py-2.5 px-4 text-slate-500">{record.account_name || <NoValue />}</td>
-                  <td className="py-2.5 px-4 text-right text-brand-green">{amounts.received ? formatCurr(amounts.received) : <ZeroAmount />}</td>
-                  <td className="py-2.5 px-4 text-right text-brand-red">{amounts.paid ? formatCurr(amounts.paid) : <ZeroAmount />}</td>
+                  <td className="py-2.5 px-4 text-right tabular-nums text-brand-green">
+                    {!amounts.isProfit && (amounts.received || amounts.paid)
+                      ? formatCurr(amounts.received || amounts.paid)
+                      : <ZeroAmount />}
+                  </td>
+                  <td className="py-2.5 px-4 text-right tabular-nums text-brand-orange">
+                    {amounts.isProfit && (amounts.received || amounts.paid)
+                      ? formatCurr(amounts.received || amounts.paid)
+                      : <ZeroAmount />}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-semibold tabular-nums text-slate-800">
+                    {formatCurr(amounts.received || amounts.paid)}
+                  </td>
                   <td className="py-2.5 px-4 text-slate-500">{record.notes || <NoValue />}</td>
                   <td className="py-2.5 px-4">
                     <div className="flex justify-end gap-2">

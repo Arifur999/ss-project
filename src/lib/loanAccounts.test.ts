@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  directionLabel, directionOf, filterAccounts, lenderTypeLabel, loanAccount, loanAccounts, loanTotals, monthKey, readTx,
+  directionLabel, directionOf, filterAccounts, lenderTypeLabel, loanAccount, loanAccounts, loanRowKind, loanRowKindLabel, loanTotals, monthKey, readTx,
 } from './loanAccounts'
 
 const NOW = new Date('2026-11-26T10:00:00Z')
@@ -226,5 +226,49 @@ describe('directionLabel', () => {
     expect(directionLabel('given')).toBe('Given (Pawna)')
     expect(directionLabel('taken')).toBe('Taken (Dena)')
     expect(directionLabel(null)).toBe('Taken (Dena)')
+  })
+})
+
+describe('loanRowKind', () => {
+  it('calls a profit row profit, whichever way the money went', () => {
+    expect(loanRowKind(tx({ payment_category: 'profit' }), 'taken')).toBe('profit')
+    expect(loanRowKind(tx({ payment_category: 'profit', transaction_type: 'receive' }), 'given')).toBe('profit')
+  })
+
+  /**
+   * Fresh borrowing is not a payment. Summed with repayments it would report
+   * a loan growing as though it were being settled.
+   */
+  it('calls money taken in on a loan taken "more"', () => {
+    expect(loanRowKind(tx({ transaction_type: 'receive', received_amount: 50000 }), 'taken')).toBe('more')
+  })
+
+  it('calls money paid out on a loan taken a principal repayment', () => {
+    expect(loanRowKind(tx({ payment_amount: 10000 }), 'taken')).toBe('principal')
+  })
+
+  it('turns both round on a loan given', () => {
+    expect(loanRowKind(tx({ transaction_type: 'receive', received_amount: 50000 }), 'given')).toBe('principal')
+    expect(loanRowKind(tx({ payment_amount: 10000 }), 'given')).toBe('more')
+  })
+
+  /** A list spanning several accounts has a different answer per row. */
+  it('reads the direction off the row’s own lender when none is passed', () => {
+    const row = { ...tx({ transaction_type: 'receive', received_amount: 50000 }), loan_lenders: { direction: 'given' } }
+    expect(loanRowKind(row)).toBe('principal')
+  })
+
+  it('assumes a loan taken when the row carries no lender at all', () => {
+    expect(loanRowKind(tx({ transaction_type: 'receive', received_amount: 50000 }))).toBe('more')
+  })
+})
+
+describe('loanRowKindLabel', () => {
+  it('says what happened, in the account’s own terms', () => {
+    expect(loanRowKindLabel('profit')).toBe('Profit / Interest')
+    expect(loanRowKindLabel('more', 'taken')).toBe('Took more loan')
+    expect(loanRowKindLabel('more', 'given')).toBe('Gave more')
+    expect(loanRowKindLabel('principal', 'taken')).toBe('Principal paid')
+    expect(loanRowKindLabel('principal', 'given')).toBe('Money back')
   })
 })
