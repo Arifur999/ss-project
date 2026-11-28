@@ -377,7 +377,9 @@ export default function ReceiveLedger() {
   .head { text-align: center; margin-bottom: 18px; }
   .sub { font-size: 12px; color: #555; }
   .title { margin-top: 10px; font-weight: 700; letter-spacing: 1px; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 18px; font-size: 12px; margin-bottom: 14px; }
+  .band { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 18px; font-size: 12px; padding: 8px 0; border-bottom: 1px solid #d1d5db; }
+  .band.wide { grid-template-columns: 1fr; }
+  .band.last { border-bottom: none; margin-bottom: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; }
   th { background: #f3f4f6; }
@@ -392,16 +394,22 @@ export default function ReceiveLedger() {
   <div class="sub">${esc(contactLine)}</div>
   <div class="title">${esc(t('rlg_memoHead'))}</div>
 </div>
-<div class="grid">
+<!-- Three bands, in the order the owner set them.
+     The orders first and alone: one lorry settles several, and the list was
+     wrapping into the fields beside it and pushing the whole block crooked.
+     Then the memo itself, then the lorry and its driver. -->
+<div class="band wide">
+  ${field(t('rlg_poNo'), row.siNos.join(', '))}
+</div>
+<div class="band">
   ${field(t('rlg_memoNo'), row.memoNo)}
   ${field(t('rcv_date'), formatDateShort(row.date))}
-  ${field(t('rlg_poNo'), row.siNos.join(', '))}
-  ${field(t('purchase_colSupplier'), row.supplier)}
+  ${field(t('rcv_receiver'), row.receiver)}
+</div>
+<div class="band last">
   ${field(t('rcv_vehicle'), row.vehicle)}
   ${field(t('rcv_driverName'), row.driverName)}
   ${field(t('rcv_driverPhone'), row.driverPhone)}
-  ${field(t('rcv_receiver'), row.receiver)}
-  ${field(t('rcv_receiverPhone'), row.receiverPhone)}
 </div>
 <table>
   <thead><tr>
@@ -455,16 +463,21 @@ ${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${es
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-            <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
+            {/* The same three bands the paper prints, in the same order.
+                This is the preview of that paper; if the two were laid out
+                differently, the preview would stop being one. */}
+            <div className="border-b border-slate-200 pb-2 text-sm">
+              <Field label={t('rlg_poNo')} value={row.siNos.join(', ')} />
+            </div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 border-b border-slate-200 py-2 text-sm sm:grid-cols-3">
               <Field label={t('rlg_memoNo')} value={row.memoNo} />
               <Field label={t('rcv_date')} value={formatDateShort(row.date)} />
-              <Field label={t('rlg_poNo')} value={row.siNos.join(', ')} />
-              <Field label={t('purchase_colSupplier')} value={row.supplier} />
+              <Field label={t('rcv_receiver')} value={row.receiver} />
+            </div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 pt-2 text-sm sm:grid-cols-3">
               <Field label={t('rcv_vehicle')} value={row.vehicle} />
               <Field label={t('rcv_driverName')} value={row.driverName} />
               <Field label={t('rcv_driverPhone')} value={row.driverPhone} />
-              <Field label={t('rcv_receiver')} value={row.receiver} />
-              <Field label={t('rcv_receiverPhone')} value={row.receiverPhone} />
             </div>
 
             <TableScroller wrapClassName="mt-4 rounded-xl border border-slate-200" className="overflow-x-auto">
