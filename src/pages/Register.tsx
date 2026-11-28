@@ -141,9 +141,9 @@ export default function Register() {
         toast.success(lang === 'bn' ? 'আপনার ইমেইলে একটি কোড পাঠানো হয়েছে' : 'A verification code was sent to your email')
         setOtpEmail(pendingEmail || form.email.trim())
       } else {
-        toast.success('Registration request submitted. Admin approval required.')
+        toast.success(lang === 'bn' ? '১৪ দিনের ফ্রি ট্রায়াল শুরু হয়েছে' : 'Your 14-day free trial has started')
         trackCompleteRegistration()
-        navigate('/choose-plan')
+        navigate('/')
       }
     } catch (err: unknown) {
       toast.error((err as Error).message || 'Registration failed')
@@ -177,7 +177,10 @@ export default function Register() {
             // emailed code is typed the account cannot be used, and a signup
             // that never verifies is not a registration.
             trackCompleteRegistration()
-            navigate('/choose-plan')
+            // Straight in. Registering IS choosing the free trial now, so the
+            // plan page would be a card to press before anything could be
+            // looked at - which is the step that lost people.
+            navigate('/')
           }}
         />
       ) : (
