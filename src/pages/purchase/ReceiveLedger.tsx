@@ -387,7 +387,9 @@ export default function ReceiveLedger() {
   .total td { font-weight: 700; background: #fafafa; }
   .sign { display: flex; justify-content: space-between; margin-top: 54px; font-size: 12px; }
   .sign div { border-top: 1px solid #999; padding-top: 6px; width: 200px; text-align: center; }
-  .note { margin-top: 16px; font-size: 12px; }
+  .note { margin-top: 28px; border: 1px solid #c7ccd3; border-radius: 4px; padding: 8px 10px; min-height: 64px; font-size: 12px; }
+  .note-label { font-weight: 700; margin-bottom: 4px; }
+  .note-body { white-space: pre-wrap; }
 </style></head><body>
 <div class="head">
   <h1>${esc(business)}</h1>
@@ -434,8 +436,15 @@ export default function ReceiveLedger() {
     </tr>
   </tbody>
 </table>
-${row.notes ? `<div class="note"><strong>${esc(t('common_note'))}:</strong> ${esc(row.notes)}</div>` : ''}
 <div class="sign"><div>${esc(t('rlg_signReceiver'))}</div><div>${esc(t('rlg_signSupplier'))}</div></div>
+<!-- Under the signatures, where the owner wants it, and drawn whether or not
+     there is anything in it: a memo is signed at the gate and argued over
+     later, so an empty box here is a place to write by hand on the copy the
+     driver is holding. -->
+<div class="note">
+  <div class="note-label">${esc(t('common_note'))}</div>
+  <div class="note-body">${esc(row.notes)}</div>
+</div>
 </body></html>`
   }
 
