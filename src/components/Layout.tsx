@@ -16,6 +16,7 @@ import SupportWhatsApp from './SupportWhatsApp'
 import ProfileMenu from './ProfileMenu'
 import ErrorBoundary from './ErrorBoundary'
 import ExpiryReminder from './ExpiryReminder'
+import { isUpcoming } from '../lib/upcoming'
 import toast from 'react-hot-toast'
 
 export default function Layout() {
@@ -340,6 +341,14 @@ export default function Layout() {
       >
         {item.icon}
         {!collapsed && <span className="flex-1">{item.label}</span>}
+        {/* Marked, not hidden. A section that vanished would read as having
+            been taken away; this says it is on its way. The router serves the
+            same notice, so the mark cannot be out of step with the page. */}
+        {!collapsed && isUpcoming(item.path) && (
+          <span className="rounded-full bg-neutral-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+            Soon
+          </span>
+        )}
         {!collapsed && <NavBadge count={item.badge} />}
         {collapsed && item.badge > 0 && (
           <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-red" />

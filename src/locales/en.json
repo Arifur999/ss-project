@@ -1173,5 +1173,10 @@
   "sales_viewProduct": "Product wise",
   "sales_countInvoices": "Invoices",
   "ledger_stmtPreview": "Statement preview",
-  "ledger_stmtHead": "Customer Statement"
+  "ledger_stmtHead": "Customer Statement",
+  "soon_title": "Coming soon",
+  "soon_sub": "This section is being built",
+  "soon_heading": "Not open yet",
+  "soon_body": "This page is still being worked on. It will open here as soon as it is ready - nothing you have entered is affected.",
+  "soon_back": "Back to dashboard"
 }

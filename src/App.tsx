@@ -38,6 +38,10 @@ const ExpenseDashboard = lazyWithReload(() => import('./pages/expenses/ExpenseDa
 const ExpenseTransactions = lazyWithReload(() => import('./pages/expenses/ExpenseTransactions'))
 const ProductList = lazyWithReload(() => import('./pages/ProductList'))
 const UpdatePrice = lazyWithReload(() => import('./pages/products/UpdatePrice'))
+// Damage is closed for now - see lib/upcoming. The pages are left imported
+// and untouched so opening the section again is a routing change, not a
+// rebuild.
+const ComingSoon = lazyWithReload(() => import('./pages/ComingSoon'))
 const DamageDashboard = lazyWithReload(() => import('./pages/damage/DamageDashboard'))
 const DamageEntries = lazyWithReload(() => import('./pages/damage/DamageEntries'))
 const DamageReceive = lazyWithReload(() => import('./pages/damage/DamageReceive'))
@@ -251,10 +255,10 @@ function AppRoutes() {
         <Route path="/products" element={<ProductList />} />
         <Route path="/products/update-price" element={<UpdatePrice />} />
         <Route path="/damage" element={<Navigate to="/damage/dashboard" replace />} />
-        <Route path="/damage/dashboard" element={<DamageDashboard />} />
-        <Route path="/damage/entries" element={<DamageEntries />} />
-        <Route path="/damage/receive" element={<DamageReceive />} />
-        <Route path="/damage/transactions" element={<DamageTransactions />} />
+        <Route path="/damage/dashboard" element={<ComingSoon />} />
+        <Route path="/damage/entries" element={<ComingSoon />} />
+        <Route path="/damage/receive" element={<ComingSoon />} />
+        <Route path="/damage/transactions" element={<ComingSoon />} />
         <Route path="/purchase/orders" element={<PurchaseOrders />} />
         <Route path="/purchase/ledger" element={<PurchaseLedger />} />
         <Route path="/purchase/drafts" element={<DraftPurchaseOrders />} />
