@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { PlayIcon as Play, ArrowSquareOutIcon as ArrowSquareOut } from '@phosphor-icons/react'
 import PageHeader from '../../components/PageHeader'
 import { useLang } from '../../context/LanguageContext'
-import { GUIDELINE_VIDEOS, type GuidelineVideo, embedUrl, thumbnailUrl, watchUrl } from '../../lib/guidelineVideos'
+import { GUIDELINE_VIDEOS, PLAYLIST_URL, type GuidelineVideo, embedUrl, thumbnailUrl, watchUrl } from '../../lib/guidelineVideos'
 
 /**
  * Guideline videos.
@@ -27,6 +27,16 @@ export default function GuidelineVideos() {
       <PageHeader
         title={bn ? 'গাইডলাইন ভিডিও' : 'Guideline Video'}
         subtitle={bn ? 'সফটওয়্যার ব্যবহারের ভিডিও নির্দেশনা' : 'Short videos showing how to use the software'}
+        actions={
+          <a
+            href={PLAYLIST_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary h-10"
+          >
+            <ArrowSquareOut size={16} /> {bn ? 'ইউটিউবে পুরো তালিকা' : 'Full playlist on YouTube'}
+          </a>
+        }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -34,7 +44,9 @@ export default function GuidelineVideos() {
           <VideoCard
             key={video.id}
             video={video}
-            step={index + 1}
+            // The full guide is not lesson one; numbering it 1 would make the
+            // introduction look like lesson two.
+            step={index}
             bn={bn}
             playing={playing === video.id}
             onPlay={() => setPlaying(video.id)}
@@ -86,8 +98,11 @@ function VideoCard({ video, step, bn, playing, onPlay }: {
             {/* Darkened from the bottom so the step chip and the play button
                 keep their contrast whatever the frame underneath happens to be. */}
             <span className="absolute inset-0 bg-gradient-to-t from-navy-900/70 via-navy-900/10 to-transparent" />
+            {/* The full guide is step 0 and is not a lesson - it says so in
+                words instead of wearing a number that would push the
+                introduction to two. */}
             <span className="absolute left-3 top-3 flex h-7 min-w-7 items-center justify-center rounded-full bg-navy-900/80 px-2 text-xs font-bold text-white backdrop-blur-sm">
-              {step}
+              {step === 0 ? (bn ? 'ফুল' : 'Full') : step}
             </span>
             <span className="absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-navy-900 shadow-lg transition duration-300 group-hover:scale-110 group-hover:bg-brand-green group-hover:text-white">
               <Play size={22} weight="fill" className="ml-0.5" />

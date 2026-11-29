@@ -20,18 +20,38 @@ export interface GuidelineVideo {
   titleBn: string
 }
 
+/**
+ * The whole course in one sitting, first on the page.
+ *
+ * Somebody who has just bought the software wants to know what they have
+ * bought before they want lesson four, so the long one leads and the numbered
+ * ones follow in the order they were recorded.
+ */
 export const GUIDELINE_VIDEOS: GuidelineVideo[] = [
-  { id: 'nbCstT2mxV8', title: 'Furnify registration', titleBn: 'ফারনিফাই রেজিস্ট্রেশন' },
-  { id: 'xdozv2wlgo0', title: 'Update your business profile', titleBn: 'ব্যবসার প্রোফাইল হালনাগাদ' },
-  { id: '3cP4blMD9Eo', title: 'Manage your suppliers', titleBn: 'সাপ্লায়ার ব্যবস্থাপনা' },
-  { id: 'PRO04SrvEwE', title: 'Product list', titleBn: 'প্রোডাক্ট তালিকা' },
-  { id: 'ISIV41rXAz0', title: 'Customers & wallet', titleBn: 'কাস্টমার ও ওয়ালেট' },
-  { id: 'uRnE7Sl4o4U', title: 'Manage shareholders', titleBn: 'শেয়ারহোল্ডার ব্যবস্থাপনা' },
-  { id: 'KFoQg5qVv0U', title: 'Loan management', titleBn: 'লোন ব্যবস্থাপনা' },
-  { id: 'zzHdKciCnwQ', title: 'Expense management', titleBn: 'খরচ ব্যবস্থাপনা' },
-  { id: 'qXF3CnPxOLc', title: 'Employee management & support', titleBn: 'কর্মী ব্যবস্থাপনা ও সাপোর্ট' },
-  { id: 'QxOd2fdAAa0', title: 'Supplier, purchase & sale', titleBn: 'সাপ্লায়ার, ক্রয় ও বিক্রয়' },
+  { id: 'j8Oi46hIHyo', title: 'Full guide: A to Z setup', titleBn: 'ফুল গাইড | শুরু থেকে শেষ (A to Z সেটআপ)' },
+  { id: '-GYkzSaiZlQ', title: '01 - Introduction', titleBn: '০১ | পরিচিতি' },
+  // Tutorial 02 is on YouTube twice under the same title (1ONPf3LEFZ8 and
+  // 3iLDMWdmsdc are both "টিউটোরিয়াল 02"). One is listed here; two identical
+  // cards would read as a fault in the page rather than a double upload.
+  { id: '1ONPf3LEFZ8', title: '02 - Registration & login', titleBn: '০২ | রেজিস্ট্রেশন ও লগইন' },
+  { id: 'C9a2MLgM6IQ', title: '03 - Business profile & logo', titleBn: '০৩ | ব্যবসার তথ্য ও লোগো সেটআপ' },
+  { id: 'JkZvallos1w', title: '04 - Cash counter, today, notifications & Bangla', titleBn: '০৪ | ক্যাশ কাউন্টার, আজকের হিসাব, নোটিফিকেশন ও বাংলা' },
+  { id: '-nmByjSl1Zw', title: '05 - Cash & bank accounts (Balance)', titleBn: '০৫ | ক্যাশ ও ব্যাংক অ্যাকাউন্টের হিসাব (Balance)' },
+  { id: '6fZdU9TYqXg', title: '06 - Partner investment & profit (Shareholders)', titleBn: '০৬ | পার্টনারের বিনিয়োগ ও লাভ উত্তোলন (Shareholders)' },
+  { id: '5h0CWEPZoEo', title: '07 - Bank loan, installments & lending, with SMS', titleBn: '০৭ | ব্যাংক লোন, কিস্তি ও হাওলাতের হিসাব, SMS সহ' },
+  { id: 'hPKT5QtTExY', title: '08 - Daily showroom expenses', titleBn: '০৮ | শোরুমের দৈনিক খরচের হিসাব (Expenses)' },
+  { id: 'mO-UPoyKqwk', title: '09 - Bulk upload & price update with Excel', titleBn: '০৯ | এক্সেল দিয়ে প্রোডাক্ট আপলোড ও দাম আপডেট' },
+  { id: 'lObF9xc4ul8', title: '10 - Suppliers & their opening balances', titleBn: '১০ | সাপ্লায়ার যোগ ও আগের দেনা-পাওনা তোলা' },
+  { id: 'trkUj6lmeJk', title: '11 - Purchase order, receiving & receive memo', titleBn: '১১ | পারচেজ অর্ডার, প্রোডাক্ট রিসিভ ও রিসিভ মেমো' },
+  { id: 'xLBZCT00DfY', title: '12 - Bulk SMS to customers & buying SMS', titleBn: '১২ | কাস্টমারদের একসাথে SMS পাঠানো ও SMS কেনা' },
+  { id: 'IurpGVxCNtE', title: '13 - Attendance, salary & bonus (Employees)', titleBn: '১৩ | কর্মচারীর হাজিরা, বেতন ও বোনাসের হিসাব' },
+  { id: 'Agw-O7Svxi0', title: '14 - Buying a plan & renewing, bKash payment', titleBn: '১৪ | প্ল্যান কেনা ও মেয়াদ বাড়ানো, বিকাশে পেমেন্ট' },
+  { id: 'psznMw0DHJo', title: '15 - Support tickets, users & recycle bin', titleBn: '১৫ | সাপোর্ট টিকেট, ইউজার ও রিসাইকেল বিন' },
+  { id: 'pB5fQN5t75E', title: '16 - The whole business at a glance (Dashboard)', titleBn: '১৬ | এক নজরে পুরো ব্যবসা: লাভ, বিক্রি, খরচ' },
 ]
+
+/** The course on YouTube, for anyone who would rather watch it there. */
+export const PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PLTd0WCOjFStc'
 
 /** A YouTube id is 11 characters of base64url. Anything else is a typo. */
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/

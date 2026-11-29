@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GUIDELINE_VIDEOS, VIDEO_ID, embedUrl, thumbnailUrl, watchUrl } from './guidelineVideos'
+import { GUIDELINE_VIDEOS, PLAYLIST_URL, VIDEO_ID, embedUrl, thumbnailUrl, watchUrl } from './guidelineVideos'
 
 /**
  * A mistyped video id does not throw. It renders a grey box and a player that
@@ -29,8 +29,34 @@ describe('the video list', () => {
     }
   })
 
-  it('opens with registration, which is the one everything else assumes', () => {
-    expect(GUIDELINE_VIDEOS[0].title).toMatch(/registration/i)
+  /**
+   * The long one leads. Somebody who has just bought the software wants to
+   * see what they have bought before they want lesson four, and the numbered
+   * ones are in recorded order behind it.
+   */
+  it('opens with the full guide, then runs in order', () => {
+    expect(GUIDELINE_VIDEOS[0].title).toMatch(/full guide/i)
+
+    const numbered = GUIDELINE_VIDEOS.slice(1).map(video => Number(video.title.slice(0, 2)))
+    expect(numbered).toEqual([...numbered].sort((a, b) => a - b))
+    expect(numbered.every(Number.isFinite), 'a lesson after the first is unnumbered').toBe(true)
+  })
+
+  /**
+   * Both languages carry the same lesson number. A card that said 09 in
+   * English and ১০ in Bangla would send two readers to different videos.
+   */
+  it('numbers each lesson the same in both languages', () => {
+    const BN = '০১২৩৪৫৬৭৮৯'
+    for (const video of GUIDELINE_VIDEOS.slice(1)) {
+      const english = video.title.slice(0, 2)
+      const bangla = [...video.titleBn.slice(0, 2)].map(digit => String(BN.indexOf(digit))).join('')
+      expect(bangla, `${video.title} is numbered differently in Bangla`).toBe(english)
+    }
+  })
+
+  it('links the playlist these came from', () => {
+    expect(PLAYLIST_URL).toContain('list=PLTd0WCOjFStc')
   })
 })
 
