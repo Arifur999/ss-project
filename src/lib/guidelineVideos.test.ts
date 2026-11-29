@@ -15,9 +15,27 @@ describe('the video list', () => {
 
   it('has no duplicate ids', () => {
     // Two cards playing the same video is a copy-paste slip, and on a page of
-    // ten near-identical rows it is invisible by eye.
+    // near-identical rows it is invisible by eye.
     const ids = GUIDELINE_VIDEOS.map(video => video.id)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  /**
+   * And no two cards saying the same thing either.
+   *
+   * Tutorial 02 was uploaded to YouTube twice under one title. Both ids are
+   * real and distinct, so the id check above would have passed them happily
+   * and the page would have shown the same lesson twice - which reads as a
+   * fault in the page rather than a double upload. The rule is: one card per
+   * lesson.
+   */
+  it('has no two cards with the same name, in either language', () => {
+    const english = GUIDELINE_VIDEOS.map(video => video.title.trim().toLowerCase())
+    const bangla = GUIDELINE_VIDEOS.map(video => video.titleBn.trim())
+
+    const twice = (list: string[]) => list.filter((value, index) => list.indexOf(value) !== index)
+    expect(twice(english), 'an English title appears twice').toEqual([])
+    expect(twice(bangla), 'a Bangla title appears twice').toEqual([])
   })
 
   it('names every video in both languages', () => {
