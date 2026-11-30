@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { ShowMore } from '../../components/ShowMore'
+import { useShowMore } from '../../lib/useShowMore'
 import { EnvelopeSimpleIcon as Mail, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, PaperPlaneTiltIcon as Send, TrendDownIcon as TrendingDown, UserMinusIcon as UserX, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -58,6 +60,7 @@ export default function SuperAdminChurned() {
     return customers.filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
   }, [customers, query])
 
+  const more = useShowMore(filtered)
   const lostRevenue = useMemo(() => customers.reduce((sum, c) => sum + Number(c.total_paid || 0), 0), [customers])
 
   function openComposer(customer: PaidCustomer) {
@@ -122,7 +125,7 @@ export default function SuperAdminChurned() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((customer, index) => (
+              {more.visible.map((customer, index) => (
                 <tr key={customer.id} className="table-row">
                   <td className="px-4 py-2.5 text-slate-500">{index + 1}</td>
                   <td className="px-4 py-2.5">
@@ -146,6 +149,7 @@ export default function SuperAdminChurned() {
               {filtered.length === 0 && (
                 <tr><td colSpan={7} className="py-10 text-center text-slate-400">No churned customers</td></tr>
               )}
+              <ShowMore colSpan={7} remaining={more.remaining} step={more.step} onClick={more.showMore} />
             </tbody>
           </table>
         )}

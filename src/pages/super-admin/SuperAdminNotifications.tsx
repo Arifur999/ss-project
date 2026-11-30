@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { ShowMore } from '../../components/ShowMore'
+import { useShowMore } from '../../lib/useShowMore'
 import { MegaphoneIcon as Megaphone, ArrowsClockwiseIcon as RefreshCcw, PaperPlaneTiltIcon as Send, TrashIcon as Trash2, UsersIcon as Users } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -13,6 +15,7 @@ import {
 
 export default function SuperAdminNotifications() {
   const [items, setItems] = useState<AdminNotification[]>([])
+  const more = useShowMore(items)
   const [loading, setLoading] = useState(true)
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
@@ -104,7 +107,8 @@ export default function SuperAdminNotifications() {
             ) : items.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-400">No notifications sent yet</div>
             ) : (
-              items.map(n => (
+              <>
+              {more.visible.map(n => (
                 <div key={n.id} className="border-b border-slate-100 p-4 last:border-b-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -118,7 +122,9 @@ export default function SuperAdminNotifications() {
                     <button onClick={() => remove(n.id)} className="rounded-lg bg-red-50 p-1.5 text-red-500 hover:bg-red-100" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </div>
-              ))
+              ))}
+              <ShowMore remaining={more.remaining} step={more.step} onClick={more.showMore} />
+              </>
             )}
           </div>
         </div>

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { ShowMore } from '../../components/ShowMore'
+import { useShowMore } from '../../lib/useShowMore'
 import { effectiveStatus } from '../../lib/subscriptionState'
 import { CreditCardIcon as CreditCard, DownloadSimpleIcon as Download, EyeIcon as Eye, EnvelopeSimpleIcon as Mail, MapPinIcon as MapPin, PhoneIcon as Phone, ArrowsClockwiseIcon as RefreshCcw, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
@@ -43,6 +45,7 @@ interface PaymentRow {
 
 export default function SuperAdminPayments() {
   const [payments, setPayments] = useState<PaymentRow[]>([])
+  const more = useShowMore(payments)
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   // Row whose owner contact card is open (eye icon), so a pending payment can
@@ -152,7 +155,7 @@ export default function SuperAdminPayments() {
                   <td colSpan={9} className="px-4 py-8 text-center text-slate-400">No subscription payments yet</td>
                 </tr>
               )}
-              {!loading && payments.map(payment => (
+              {!loading && more.visible.map(payment => (
                 <tr key={payment.id} className="table-row">
                   <td className="px-4 py-3 font-medium text-slate-800">{payment.invoice}</td>
                   <td className="px-4 py-3 text-slate-600">{payment.owner}</td>
@@ -195,6 +198,7 @@ export default function SuperAdminPayments() {
                   </td>
                 </tr>
               ))}
+              {!loading && <ShowMore colSpan={9} remaining={more.remaining} step={more.step} onClick={more.showMore} />}
             </tbody>
           </table>
         </TableScroller>

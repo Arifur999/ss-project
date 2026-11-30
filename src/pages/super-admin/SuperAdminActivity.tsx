@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { ShowMore } from '../../components/ShowMore'
+import { useShowMore } from '../../lib/useShowMore'
 import { PulseIcon as Activity, ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -35,6 +37,7 @@ function timeAgo(value: string) {
 
 export default function SuperAdminActivity() {
   const [activities, setActivities] = useState<ActivityRow[]>([])
+  const more = useShowMore(activities)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -66,7 +69,7 @@ export default function SuperAdminActivity() {
           {!loading && activities.length === 0 && (
             <p className="py-6 text-center text-sm text-slate-400">No activity recorded yet</p>
           )}
-          {!loading && activities.map((activity, index) => (
+          {!loading && more.visible.map((activity, index) => (
             <div key={`${activity.title}-${index}`} className="flex gap-3 rounded-lg border border-slate-100 p-3">
               <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
                 {activity.type === 'security' ? <ShieldCheck size={18} /> : <Activity size={18} />}
@@ -81,6 +84,7 @@ export default function SuperAdminActivity() {
               </div>
             </div>
           ))}
+          {!loading && <ShowMore remaining={more.remaining} step={more.step} onClick={more.showMore} />}
         </div>
       </div>
     </div>

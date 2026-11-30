@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { ShowMore } from '../../components/ShowMore'
+import { useShowMore } from '../../lib/useShowMore'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { MoneyIcon as Banknote, ChatTextIcon as MessageSquareText, PencilSimpleIcon as Pencil, PlusIcon as Plus, ReceiptIcon as Receipt, FloppyDiskIcon as Save, TrashIcon as Trash2, TrendUpIcon as TrendingUp, WalletIcon as Wallet } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
@@ -71,6 +73,8 @@ export default function SuperAdminFinance() {
   const [summary, setSummary] = useState<PlatformFinanceSummary>(EMPTY_SUMMARY)
   const [expenses, setExpenses] = useState<PlatformExpense[]>([])
   const [withdrawals, setWithdrawals] = useState<PlatformWithdrawal[]>([])
+  const moreExpenses = useShowMore(expenses)
+  const moreWithdrawals = useShowMore(withdrawals)
   const [loading, setLoading] = useState(true)
 
   const [expenseModal, setExpenseModal] = useState(false)
@@ -339,7 +343,7 @@ export default function SuperAdminFinance() {
               <tbody>
                 {expenses.length === 0 ? (
                   <tr><td colSpan={5} className="py-6 text-center text-slate-400">No expenses in this period</td></tr>
-                ) : expenses.map(item => (
+                ) : moreExpenses.visible.map(item => (
                   <tr key={item.id} className="border-b border-slate-50">
                     <td className="py-2 pr-3 whitespace-nowrap">{formatDate(item.date)}</td>
                     <td className="py-2 pr-3">{item.category || <NoValue />}</td>
@@ -351,6 +355,7 @@ export default function SuperAdminFinance() {
                     </td>
                   </tr>
                 ))}
+                <ShowMore colSpan={5} remaining={moreExpenses.remaining} step={moreExpenses.step} onClick={moreExpenses.showMore} />
               </tbody>
             </table>
           </TableScroller>
@@ -377,7 +382,7 @@ export default function SuperAdminFinance() {
               <tbody>
                 {withdrawals.length === 0 ? (
                   <tr><td colSpan={5} className="py-6 text-center text-slate-400">No withdrawals in this period</td></tr>
-                ) : withdrawals.map(item => (
+                ) : moreWithdrawals.visible.map(item => (
                   <tr key={item.id} className="border-b border-slate-50">
                     <td className="py-2 pr-3 whitespace-nowrap">{formatDate(item.date)}</td>
                     <td className="py-2 pr-3">{item.taken_by || <NoValue />}</td>
@@ -389,6 +394,7 @@ export default function SuperAdminFinance() {
                     </td>
                   </tr>
                 ))}
+                <ShowMore colSpan={5} remaining={moreWithdrawals.remaining} step={moreWithdrawals.step} onClick={moreWithdrawals.showMore} />
               </tbody>
             </table>
           </TableScroller>

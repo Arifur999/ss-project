@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { ShowMore } from '../../components/ShowMore'
+import { useShowMore } from '../../lib/useShowMore'
 import {
   CheckCircleIcon as CheckCircle2,
   ChatCircleTextIcon as MessageCircle,
@@ -118,6 +120,7 @@ export default function SuperAdminSupport() {
     () => (filter === 'all' ? ordered : ordered.filter(t => t.status === filter)),
     [ordered, filter],
   )
+  const more = useShowMore(shown)
   const waiting = awaitingCount(tickets)
   const selected = shown.find(t => t.id === selectedId) || tickets.find(t => t.id === selectedId) || null
 
@@ -214,7 +217,8 @@ export default function SuperAdminSupport() {
               {filter === 'open' ? 'Nothing is waiting on a reply.' : 'No tickets here yet.'}
             </div>
           ) : (
-            shown.map(ticket => (
+            <>
+            {more.visible.map(ticket => (
               <button
                 key={ticket.id}
                 type="button"
@@ -232,7 +236,9 @@ export default function SuperAdminSupport() {
                   {ticket.status === 'open' ? `waiting ${waitedFor(ticket.last_message_at)}` : stamp(ticket.last_message_at)}
                 </p>
               </button>
-            ))
+            ))}
+            <ShowMore remaining={more.remaining} step={more.step} onClick={more.showMore} />
+            </>
           )}
         </div>
 
