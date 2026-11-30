@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import { ShowMore } from '../../components/ShowMore'
+import { useShowMore } from '../../lib/useShowMore'
 import { CheckCircleIcon as CheckCircle2, ChatTextIcon as MessageSquareText, PackageIcon as Package, PencilSimpleIcon as Pencil, PlusIcon as Plus, ArrowsClockwiseIcon as RefreshCcw, TrashIcon as Trash2, WalletIcon as Wallet, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -75,6 +77,7 @@ function gatewayBalanceNote(state: { balance: number | null; raw: string } | nul
 export default function SuperAdminSms() {
   const [packages, setPackages] = useState<SmsPackage[]>([])
   const [purchases, setPurchases] = useState<SmsPurchase[]>([])
+  const morePurchases = useShowMore(purchases)
   const [balance, setBalance] = useState<{ balance: number | null; raw: string } | null>(null)
   const [otpLog, setOtpLog] = useState<OtpSmsLog | null>(null)
   const [loading, setLoading] = useState(true)
@@ -273,7 +276,7 @@ export default function SuperAdminSms() {
               {!loading && purchases.length === 0 && (
                 <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-400">No SMS purchases yet</td></tr>
               )}
-              {!loading && purchases.map(p => (
+              {!loading && morePurchases.visible.map(p => (
                 <tr key={p.id} className="table-row">
                   <td className="px-4 py-3 font-medium text-slate-800">{p.invoice_no || p.id}</td>
                   <td className="px-4 py-3 text-slate-600">{p.owner_name || p.owner_email || <NoValue />}</td>
@@ -295,6 +298,7 @@ export default function SuperAdminSms() {
                   </td>
                 </tr>
               ))}
+              {!loading && <ShowMore colSpan={9} remaining={morePurchases.remaining} step={morePurchases.step} onClick={morePurchases.showMore} />}
             </tbody>
           </table>
         </TableScroller>
@@ -364,6 +368,14 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
   // Real codes go out as "transactional". The other route is offered for the
   // test only, to find out whether the route is what the gateway objects to.
   const [testLabel, setTestLabel] = useState<'transactional' | 'promotional'>('transactional')
+  // The attempts, a tab at a time: what went, and what was refused. Five rows
+  // each, with more on request - the list had become a wall of one day's
+  // refusals with the sends that mattered somewhere underneath.
+  const [tab, setTab] = useState<'sent' | 'failed'>('sent')
+  const sentRows = log.recent.filter(row => row.success)
+  const failedRows = log.recent.filter(row => !row.success)
+  const tabRows = tab === 'sent' ? sentRows : failedRows
+  const moreRows = useShowMore(tabRows, 5)
 
   const lastFailure = log.recent.find(row => !row.success)
   const lastWasFailure = log.recent[0] ? !log.recent[0].success : false
@@ -510,6 +522,21 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
       </div>
 
       {log.recent.length > 0 && (
+        <>
+        <div className="flex gap-2 border-b border-slate-100 px-4 py-3">
+          {([['sent', 'Sent', sentRows.length], ['failed', 'Failed', failedRows.length]] as const).map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                tab === key ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {label} ({count})
+            </button>
+          ))}
+        </div>
         <TableScroller>
           <table className="w-full text-sm">
             <thead>
@@ -521,7 +548,10 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
               </tr>
             </thead>
             <tbody>
-              {log.recent.map(row => (
+              {tabRows.length === 0 && (
+                <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-400">{tab === 'sent' ? 'Nothing has been sent by SMS yet' : 'Nothing has failed'}</td></tr>
+              )}
+              {moreRows.visible.map(row => (
                 <tr key={row.id} className="border-t border-slate-100">
                   <td className="whitespace-nowrap px-4 py-2 text-slate-600">{new Date(row.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                   <td className="whitespace-nowrap px-4 py-2 font-medium tracking-wide text-slate-800">{row.phone}</td>
@@ -533,9 +563,11 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
                   </td>
                 </tr>
               ))}
+              <ShowMore colSpan={4} remaining={moreRows.remaining} step={moreRows.step} onClick={moreRows.showMore} />
             </tbody>
           </table>
         </TableScroller>
+        </>
       )}
     </div>
   )
