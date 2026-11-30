@@ -8,6 +8,7 @@ import {
   resendOtpRequest,
   touchActivityRequest,
   verifyOtpRequest,
+  type AuthAccount,
 } from '../services/auth.services'
 import { isUnauthorized } from '../lib/httpClient'
 import { setSmsTemplateScope } from '../lib/smsTemplates'
@@ -36,6 +37,11 @@ interface Profile {
   is_active: boolean
   /** What this user may do within their role. Empty = everything the role allows. */
   permissions?: string[]
+  /** The number this account signs in with, and whether it has been proved by SMS. */
+  login_phone?: string | null
+  phone_verified?: boolean
+  /** Whether signing in with the password also asks for a code. */
+  two_factor_enabled?: boolean
 }
 
 interface OwnerSubscription {
@@ -90,6 +96,14 @@ interface AuthContextType {
   verifyOtp: (email: string, otp: string) => Promise<{ error: Error | null }>
   // Ask the server to email a fresh code (60s cooldown server-side).
   resendOtp: (email: string) => Promise<{ error: Error | null }>
+  /**
+   * Take the account a sign-in call returned and make it the signed-in one.
+   *
+   * The phone sign-in pages call the API themselves - their steps do not fit
+   * the single signIn() above - and hand the result here, so there is still
+   * exactly one place that knows what "signed in" sets.
+   */
+  adoptAccount: (account: AuthAccount) => void
   refreshAccount: () => Promise<void>
   touchOwnerActivity: (force?: boolean) => Promise<void>
   /**
@@ -256,6 +270,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  function adoptAccount(account: AuthAccount) {
+    setUser(account.user)
+    setProfile(account.profile)
+    setSubscription(account.subscription)
+    setProfileSource('server')
+    setProfileError(false)
+    writeSessionHint(account)
+  }
+
   async function signIn(email: string, password: string) {
     try {
       const result = await loginRequest(email, password)
@@ -394,6 +417,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       registerOwner,
       verifyOtp,
       resendOtp,
+      adoptAccount,
       refreshAccount,
       touchOwnerActivity,
       profileSource,
