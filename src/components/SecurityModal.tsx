@@ -6,6 +6,7 @@ import PhoneField from './PhoneField'
 import { useAuth } from '../context/AuthContext'
 import { useLang } from '../context/LanguageContext'
 import { authMessage } from '../lib/authMessages'
+import { ApiError } from '../lib/httpClient'
 import { normalizeBdPhone } from '../lib/bdPhone'
 import { confirmLoginPhoneChange, requestLoginPhoneChange, setTwoFactorRequest } from '../services/auth.services'
 
@@ -77,6 +78,7 @@ export default function SecurityModal({ onClose }: { onClose: () => void }) {
       confirmOn: 'চালু করতে আপনার পাসওয়ার্ড দিন।',
       confirmOff: 'বন্ধ করতে আপনার পাসওয়ার্ড দিন।',
       failed: 'কাজটি করা যায়নি',
+      smsDown: 'এই মুহূর্তে SMS পাঠানো যাচ্ছে না, তাই নম্বরটি এখন যাচাই করা গেল না। একটু পরে আবার চেষ্টা করুন। আপনার লগইনে এতে কোনো সমস্যা হবে না।',
     }
     : {
       title: 'Login & security',
@@ -111,6 +113,7 @@ export default function SecurityModal({ onClose }: { onClose: () => void }) {
       confirmOn: 'Enter your password to turn it on.',
       confirmOff: 'Enter your password to turn it off.',
       failed: 'That did not work',
+      smsDown: 'SMS cannot be sent right now, so the number could not be verified. Please try again later. This does not affect signing in.',
     }
 
   const fail = (error: unknown) => toast.error(authMessage((error as Error)?.message, lang, t.failed))
@@ -134,7 +137,14 @@ export default function SecurityModal({ onClose }: { onClose: () => void }) {
       setCode('')
       setPhoneStep({ stage: 'code', phone, target: result.target })
     } catch (error) {
-      fail(error)
+      // The server's wording for "the text could not be sent" is written for
+      // somebody trying to sign in ("...or sign in with your password"). Here
+      // they are already in, so it is said for this screen instead.
+      if (error instanceof ApiError && error.status === 503) {
+        toast.error(t.smsDown)
+      } else {
+        fail(error)
+      }
     } finally {
       setBusy(false)
     }
