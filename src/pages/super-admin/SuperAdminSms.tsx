@@ -361,6 +361,9 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<OtpSmsTestResult | null>(null)
+  // Real codes go out as "transactional". The other route is offered for the
+  // test only, to find out whether the route is what the gateway objects to.
+  const [testLabel, setTestLabel] = useState<'transactional' | 'promotional'>('transactional')
 
   const lastFailure = log.recent.find(row => !row.success)
   const lastWasFailure = log.recent[0] ? !log.recent[0].success : false
@@ -402,7 +405,7 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
     setTestResult(null)
     try {
       // The text in the box, saved or not - so a wording can be tried first.
-      const result = await adminSendOtpSmsTest(testPhone.trim(), wording.trim())
+      const result = await adminSendOtpSmsTest(testPhone.trim(), wording.trim(), testLabel)
       setTestResult(result)
       adminGetOtpSmsLog().then(onChange).catch(() => undefined)
     } catch (error: any) {
@@ -477,12 +480,23 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
               placeholder="01XXXXXXXXX"
               className="input"
             />
-            <button className="btn-secondary shrink-0 !px-3 !py-1.5 text-sm" disabled={testing || !hasCode} onClick={sendTest}>
+            <select
+              value={testLabel}
+              onChange={event => setTestLabel(event.target.value as 'transactional' | 'promotional')}
+              className="input !w-auto shrink-0"
+              aria-label="Gateway route for the test"
+            >
+              <option value="transactional">Transactional</option>
+              <option value="promotional">Promotional</option>
+            </select>
+            <button className="btn-secondary shrink-0 !px-3 !py-1.5 text-sm" disabled={testing || !wording.trim()} onClick={sendTest}>
               {testing ? 'Sending...' : 'Send test SMS'}
             </button>
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Sends the wording in the box - saved or not - with the code 123456, which opens nothing. Costs one SMS when the gateway accepts it.
+            Sends the text in the box - saved or not - with the code 123456, which opens nothing. Costs one SMS when the gateway accepts it.
+            A test may be any text, even with no {'{{code}}'} in it: if a plain "Hello from Furnify" is refused too, the gateway is objecting to
+            the account, not to the wording. Real codes always go out as Transactional.
           </p>
           {testResult && (
             <div className={`mt-3 rounded-xl px-3 py-2 text-sm ${testResult.success ? 'bg-green-50 text-brand-green' : 'bg-red-50 text-brand-red'}`}>

@@ -104,5 +104,5 @@ export interface OtpSmsTestResult {
   parts: { unicode: boolean; parts: number; length: number }
 }
 /** Send one sample code SMS (code 123456, which opens nothing) and report what the gateway said. */
-export const adminSendOtpSmsTest = (phone: string, template?: string) =>
-  http.post<OtpSmsTestResult>('/sms/admin/otp-test', template === undefined ? { phone } : { phone, template })
+export const adminSendOtpSmsTest = (phone: string, template?: string, label: 'transactional' | 'promotional' = 'transactional') =>
+  http.post<OtpSmsTestResult>('/sms/admin/otp-test', template === undefined ? { phone, label } : { phone, template, label })
