@@ -1,12 +1,15 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { EyeIcon as Eye, EyeSlashIcon as EyeOff, LockIcon as Lock, EnvelopeSimpleIcon as Mail, MapPinIcon as MapPin, PhoneIcon as Phone, PaperPlaneTiltIcon as Send, StorefrontIcon as Store, UserIcon as User } from '@phosphor-icons/react'
+import { EyeIcon as Eye, EyeSlashIcon as EyeOff, LockIcon as Lock, EnvelopeSimpleIcon as Mail, MapPinIcon as MapPin, PaperPlaneTiltIcon as Send, StorefrontIcon as Store, UserIcon as User } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import { useAuth } from '../context/AuthContext'
 import { Lang, useLang } from '../context/LanguageContext'
 import { useBusinessBrandName } from '../lib/businessBrand'
-import OtpVerifyForm from '../components/OtpVerifyForm'
+import OtpVerifyForm, { type OtpResendResult } from '../components/OtpVerifyForm'
+import PhoneField from '../components/PhoneField'
+import { authMessage } from '../lib/authMessages'
 import { normalizeBdPhone } from '../lib/bdPhone'
+import { loginWithPasswordRequest, registerOwnerBySmsRequest, type CodeChannel } from '../services/auth.services'
 import AuthShell from '../components/AuthShell'
 import { trackCompleteRegistration } from '../lib/pixel'
 import { markTrialWelcome } from '../lib/trialWelcome'
@@ -85,10 +88,12 @@ export default function Register() {
   })
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  // When set, the card switches to the OTP verification step: the account
-  // was created and a 6-digit code has been emailed to this address.
-  const [otpEmail, setOtpEmail] = useState('')
-  const { registerOwner } = useAuth()
+  // When set, the card switches to the code step: the account was created and
+  // a 6-digit code has been texted to the phone (or emailed, when the text
+  // could not be sent). The password is kept beside it because the code is
+  // only accepted together with it - see submitCode.
+  const [codeStep, setCodeStep] = useState<{ phone: string; password: string; channel: CodeChannel; target: string; waitSeconds: number } | null>(null)
+  const { adoptAccount } = useAuth()
   const { lang, setLang, t } = useLang()
   const businessName = useBusinessBrandName()
   const navigate = useNavigate()
@@ -126,7 +131,7 @@ export default function Register() {
 
     setLoading(true)
     try {
-      const { error, needsEmailConfirmation, email: pendingEmail } = await registerOwner({
+      const result = await registerOwnerBySmsRequest({
         fullName: form.fullName.trim(),
         businessName: form.businessName.trim(),
         phone,
@@ -134,23 +139,74 @@ export default function Register() {
         address: form.address.trim(),
         password: form.password,
       })
-      if (error) throw error
 
-      if (needsEmailConfirmation) {
-        // Account created - now the user must type the emailed 6-digit code.
-        // We stay on this page and swap the form for the OTP step.
-        toast.success(lang === 'bn' ? 'আপনার ইমেইলে একটি কোড পাঠানো হয়েছে' : 'A verification code was sent to your email')
-        setOtpEmail(pendingEmail || form.email.trim())
-      } else {
-        toast.success(lang === 'bn' ? '১৪ দিনের ফ্রি ট্রায়াল শুরু হয়েছে' : 'Your 14-day free trial has started')
-        trackCompleteRegistration()
-        navigate('/')
-      }
+      // Account created - now the code. We stay on this page and swap the
+      // form for the code step.
+      toast.success(result.channel === 'sms'
+        ? (lang === 'bn' ? 'আপনার ফোনে একটি কোড পাঠানো হয়েছে' : 'A verification code was sent to your phone')
+        : (lang === 'bn' ? 'আপনার ইমেইলে একটি কোড পাঠানো হয়েছে' : 'A verification code was sent to your email'))
+      setCodeStep({ phone, password: form.password, channel: result.channel, target: result.target, waitSeconds: 60 })
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Registration failed')
+      toast.error(authMessage((err as Error).message, lang, lang === 'bn' ? 'রেজিস্ট্রেশন করা যায়নি' : 'Registration failed'))
     } finally {
       setLoading(false)
     }
+  }
+
+  // The code is checked together with the password the form was filled in
+  // with. That pairing is the point: only whoever just registered knows the
+  // password, so nobody else - not even the holder of the phone the code went
+  // to - can confirm this account.
+  async function submitCode(code: string): Promise<Error | null> {
+    if (!codeStep) return null
+    try {
+      const account = await loginWithPasswordRequest({ identifier: codeStep.phone, password: codeStep.password, otp: code })
+      if ('next' in account) return new Error('Registration could not be confirmed')
+      adoptAccount(account)
+      // Reported here rather than when the form was submitted: until the code
+      // is typed the account cannot be used, and a signup that never verifies
+      // is not a registration.
+      trackCompleteRegistration()
+      // Straight in. Registering IS choosing the free trial, so there is no
+      // plan card to press. The popup that says the trial is running is
+      // raised here and drawn by Layout.
+      markTrialWelcome()
+      navigate('/')
+      return null
+    } catch (error) {
+      return error instanceof Error ? error : new Error('Registration could not be confirmed')
+    }
+  }
+
+  async function resendCode(channel?: CodeChannel): Promise<OtpResendResult & { channel?: CodeChannel }> {
+    if (!codeStep) return {}
+    try {
+      const result = await loginWithPasswordRequest({ identifier: codeStep.phone, password: codeStep.password, channel })
+      if ('next' in result) {
+        setCodeStep({ ...codeStep, channel: result.channel, target: result.target, waitSeconds: result.waitSeconds })
+        return { waitSeconds: result.waitSeconds, channel: result.channel }
+      }
+      return {}
+    } catch (error) {
+      return { error: error instanceof Error ? error : new Error('Could not send the code') }
+    }
+  }
+
+  async function sendToEmail() {
+    const result = await resendCode('email')
+    if (result.error) {
+      toast.error(authMessage(result.error.message, lang, lang === 'bn' ? 'কোড পাঠানো যায়নি' : 'Could not send the code'))
+      return
+    }
+    // Inside the wait between two codes the server sends nothing new and
+    // reports the SMS one still outstanding. Say so, rather than leave a
+    // button that appears to have done nothing.
+    if (result.channel !== 'email') {
+      const wait = result.waitSeconds ?? 60
+      toast(lang === 'bn' ? `${wait} সেকেন্ড পর আবার চেষ্টা করুন` : `Please try again in ${wait} seconds`)
+      return
+    }
+    toast.success(lang === 'bn' ? 'কোডটি আপনার ইমেইলে পাঠানো হয়েছে' : 'The code was sent to your email')
   }
 
   function updateField(field: keyof typeof form, value: string) {
@@ -167,24 +223,23 @@ export default function Register() {
       lang={lang}
       setLang={setLang}
     >
-      {/* Step 2 of registration: the account exists, now confirm the
-          emailed 6-digit code. Verifying also logs the new owner in,
-          after which they land on the plan selection page. */}
-      {otpEmail ? (
+      {/* Step 2 of registration: the account exists, now confirm the code
+          texted to the phone. Confirming also signs the new owner in. */}
+      {codeStep ? (
         <OtpVerifyForm
-          email={otpEmail}
-          onVerified={() => {
-            // Reported here rather than when the form was submitted: until the
-            // emailed code is typed the account cannot be used, and a signup
-            // that never verifies is not a registration.
-            trackCompleteRegistration()
-            // Straight in. Registering IS choosing the free trial now, so the
-            // plan page would be a card to press before anything could be
-            // looked at - which is the step that lost people. The popup that
-            // says the trial is running is raised here and drawn by Layout.
-            markTrialWelcome()
-            navigate('/')
-          }}
+          target={codeStep.target}
+          channel={codeStep.channel}
+          initialWait={codeStep.waitSeconds}
+          note={lang === 'bn' ? 'কোডটি দিলেই আপনার অ্যাকাউন্ট চালু হবে এবং ১৪ দিনের ফ্রি ট্রায়াল শুরু হবে।' : 'Enter the code to open your account and start your 14-day free trial.'}
+          onSubmit={submitCode}
+          onResend={() => resendCode()}
+          onBack={() => setCodeStep(null)}
+          backLabel={lang === 'bn' ? 'তথ্য বদলান' : 'Edit details'}
+          footer={codeStep.channel === 'sms' ? (
+            <button type="button" onClick={sendToEmail} className="font-semibold text-slate-700 hover:text-slate-950">
+              {lang === 'bn' ? 'SMS পাচ্ছেন না? কোডটি আমার ইমেইলে পাঠান' : 'Not getting the SMS? Send the code to my email'}
+            </button>
+          ) : undefined}
         />
       ) : (
       <>
@@ -200,8 +255,13 @@ export default function Register() {
               <Field label={regT('fullName')} placeholder={placeholderT('fullName')} icon={<User size={16} />} value={form.fullName} onChange={value => updateField('fullName', value)} required />
               <Field label={regT('businessName')} placeholder={placeholderT('businessName')} icon={<Store size={16} />} value={form.businessName} onChange={value => updateField('businessName', value)} required />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label={regT('phone')} placeholder={placeholderT('phone')} icon={<Phone size={16} />} value={form.phone} onChange={value => updateField('phone', value)} required />
+            {/* One column on a phone: with the flag and +88 in front, half of a
+                390px screen leaves no room to see the number being typed. */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <RequiredLabel label={regT('phone')} />
+                <PhoneField value={form.phone} onChange={value => updateField('phone', value)} required square />
+              </div>
               <Field label={regT('email')} placeholder={placeholderT('email')} type="email" icon={<Mail size={16} />} value={form.email} onChange={value => updateField('email', value)} required />
             </div>
             <TextAreaField label={regT('address')} placeholder={placeholderT('address')} icon={<MapPin size={16} />} value={form.address} onChange={value => updateField('address', value)} required />
