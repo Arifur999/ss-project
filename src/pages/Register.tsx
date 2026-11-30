@@ -9,6 +9,7 @@ import OtpVerifyForm from '../components/OtpVerifyForm'
 import { normalizeBdPhone } from '../lib/bdPhone'
 import AuthShell from '../components/AuthShell'
 import { trackCompleteRegistration } from '../lib/pixel'
+import { markTrialWelcome } from '../lib/trialWelcome'
 
 // Marketing copy for the left brand panel of the registration screen.
 const panelCopy = {
@@ -179,7 +180,9 @@ export default function Register() {
             trackCompleteRegistration()
             // Straight in. Registering IS choosing the free trial now, so the
             // plan page would be a card to press before anything could be
-            // looked at - which is the step that lost people.
+            // looked at - which is the step that lost people. The popup that
+            // says the trial is running is raised here and drawn by Layout.
+            markTrialWelcome()
             navigate('/')
           }}
         />

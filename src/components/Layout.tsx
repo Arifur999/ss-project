@@ -16,6 +16,7 @@ import SupportWhatsApp from './SupportWhatsApp'
 import ProfileMenu from './ProfileMenu'
 import ErrorBoundary from './ErrorBoundary'
 import ExpiryReminder from './ExpiryReminder'
+import TrialStartedPopup from './TrialStartedPopup'
 import { isUpcoming } from '../lib/upcoming'
 import toast from 'react-hot-toast'
 
@@ -431,6 +432,7 @@ export default function Layout() {
       </div>
 
       {profile?.role !== 'super_admin' && <ExpiryReminder />}
+      {profile?.role === 'owner' && <TrialStartedPopup />}
     </div>
   )
 }
