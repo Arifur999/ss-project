@@ -40,12 +40,23 @@ async function tryRefreshToken(): Promise<boolean> {
   return refreshPromise
 }
 
+const CREDENTIAL_PATH = new RegExp('/auth/(login(/(start|otp|password))?|register|refresh-token)([?]|$)')
+
+/** Whether a request URL is one of the sign-in routes, where a 401 is an answer and not an expired session. */
+export function isCredentialPath(url: string): boolean {
+  return CREDENTIAL_PATH.test(url)
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const original = error.config as (AxiosRequestConfig & { _retried?: boolean }) | undefined
     const url = String(original?.url || '')
-    const isAuthPath = url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh-token')
+    // The routes where a 401 means "wrong password", not "your session ran
+    // out" - retrying those after a refresh would only ask the question twice.
+    // Matched whole: /auth/login-phone/... is a signed-in Settings route and
+    // must still be retried, which a bare includes('/auth/login') would stop.
+    const isAuthPath = isCredentialPath(url)
 
     if (error.response?.status === 401 && original && !original._retried && !isAuthPath) {
       original._retried = true
