@@ -108,7 +108,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const lockContent = {
     pending: {
       title: 'Waiting for admin approval',
-      message: 'Your registration request has been submitted. You can login, but app access will start after super admin approval.',
+      // Pending means one thing: a payment was submitted and is being checked.
+      // It used to say "your registration request has been submitted", which
+      // told a brand-new owner that signing up itself needed approval.
+      message: 'Your payment has been submitted and is being verified. Access will open as soon as it is approved.',
       tone: 'bg-brand-blue-soft text-brand-blue',
     },
     blocked: {
