@@ -1,40 +1,53 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { EnvelopeSimpleOpenIcon as MailCheck, ArrowCounterClockwiseIcon as RotateCcw } from '@phosphor-icons/react'
+import { EnvelopeSimpleOpenIcon as MailCheck, DeviceMobileIcon as PhoneCheck, ArrowCounterClockwiseIcon as RotateCcw } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
-import { useAuth } from '../context/AuthContext'
 import { useLang } from '../context/LanguageContext'
+import { authMessage } from '../lib/authMessages'
 
 // ---------------------------------------------------------------------------
-// Email OTP verification form.
+// The six-box code form.
 //
-// Rendered inside the Login/Register card after the backend answers with
-// { needsEmailConfirmation: true }. The flow:
-//   1. user types the 6-digit code that was emailed to them (one digit per
-//      box, auto-advancing - see the segmented input below)
-//   2. verifyOtp() confirms it -> backend marks the email verified AND sets
-//      the auth cookies, so a successful verify IS a successful login
-//   3. onVerified() lets the parent page navigate wherever it wants
+// Shown inside the sign-in and registration card once the server has sent a
+// code - by SMS normally, by email when the text could not go. It knows
+// nothing about which call checks the code: the page hands it `onSubmit` and
+// `onResend`, because a code typed after a password is checked together with
+// that password and one typed on its own is not (see
+// hatim_Backend/src/app/shared/loginFlow.ts for why those differ).
 //
-// The one clock on screen counts down to when another code may be asked for
-// (60 seconds), and its label says exactly that. The code's own lifetime -
-// 2 minutes, set by OTP_TTL_MINUTES on the server and stated in the email -
-// is deliberately not shown: a second countdown beside the first only invited
-// the two to be confused for each other, and the server is the authority on
-// whether a code still works.
+// The one clock on screen counts down to when another code may be asked for,
+// and its label says exactly that. The code's own lifetime is deliberately not
+// shown: a second countdown beside the first only invited the two to be
+// confused, and the server is the authority on whether a code still works.
 // ---------------------------------------------------------------------------
 
-const RESEND_COOLDOWN_SECONDS = 60
+const DEFAULT_COOLDOWN_SECONDS = 60
 const OTP_LENGTH = 6
 const EMPTY_DIGITS = Array(OTP_LENGTH).fill('')
 
-interface OtpVerifyFormProps {
-  email: string          // the address the code was sent to (shown to the user)
-  onVerified: () => void // called after a successful verification/login
-  onBack?: () => void    // optional "use a different account" escape hatch
+export interface OtpResendResult {
+  error?: Error | null
+  /** Seconds until the next resend, when the server said. */
+  waitSeconds?: number
 }
 
-export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFormProps) {
-  const { verifyOtp, resendOtp } = useAuth()
+interface OtpVerifyFormProps {
+  /** Where the code went, already masked by the server. */
+  target: string
+  channel: 'sms' | 'email'
+  /** Seconds left before a resend is allowed, as the server reported it. */
+  initialWait?: number
+  /** Check the code. Resolve null on success - the page navigates - or the error. */
+  onSubmit: (code: string) => Promise<Error | null>
+  onResend: () => Promise<OtpResendResult>
+  onBack?: () => void
+  backLabel?: string
+  /** One line under the title saying why a code is being asked for. */
+  note?: string
+  /** Extra actions under the form - "send it to my email instead". */
+  footer?: React.ReactNode
+}
+
+export default function OtpVerifyForm({ target, channel, initialWait, onSubmit, onResend, onBack, backLabel, note, footer }: OtpVerifyFormProps) {
   const { lang } = useLang()
   // One digit per box instead of a single free-text field - lets us
   // auto-advance focus, jump back on backspace, and auto-submit as soon as
@@ -42,8 +55,7 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
   const [digits, setDigits] = useState<string[]>(EMPTY_DIGITS)
   const [verifying, setVerifying] = useState(false)
   const [resending, setResending] = useState(false)
-  // Starts now: the backend has just sent a code.
-  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS)
+  const [cooldown, setCooldown] = useState(initialWait ?? DEFAULT_COOLDOWN_SECONDS)
   const boxRefs = useRef<Array<HTMLInputElement | null>>([])
   const autoSubmittedRef = useRef(false)
 
@@ -56,36 +68,41 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
     return () => clearTimeout(timer)
   }, [cooldown])
 
-  // Focus the first box as soon as the form appears.
+  // A code sent another way (SMS swapped for email) is a new code: start clean.
   useEffect(() => {
+    setDigits(EMPTY_DIGITS)
+    autoSubmittedRef.current = false
+    setCooldown(initialWait ?? DEFAULT_COOLDOWN_SECONDS)
     boxRefs.current[0]?.focus()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel, target])
 
-  // Bilingual copy without touching the locale JSON files.
   const copy = lang === 'bn'
     ? {
-      title: 'নিরাপত্তা যাচাই',
-      sentTo: 'একটি ৬-সংখ্যার কোড পাঠানো হয়েছে',
+      title: 'কোড দিন',
+      sentTo: channel === 'sms' ? 'এই নম্বরে ৬-সংখ্যার কোড পাঠানো হয়েছে' : 'এই ইমেইলে ৬-সংখ্যার কোড পাঠানো হয়েছে',
       verify: 'ভেরিফাই করুন',
       verifying: 'যাচাই হচ্ছে...',
       resend: 'নতুন কোড পাঠান',
       resendIn: (s: number) => `${s} সেকেন্ড পর আবার পাঠানো যাবে`,
-      back: 'অন্য অ্যাকাউন্ট ব্যবহার করুন',
-      success: 'লগইন সফল হয়েছে!',
+      back: 'পেছনে যান',
       resent: 'নতুন কোড পাঠানো হয়েছে',
       invalid: 'সঠিক ৬-সংখ্যার কোড দিন',
+      failed: 'কোড যাচাই করা যায়নি',
+      resendFailed: 'কোড পাঠানো যায়নি',
     }
     : {
-      title: 'Security verification',
-      sentTo: 'A 6-digit code was sent to',
+      title: 'Enter the code',
+      sentTo: channel === 'sms' ? 'A 6-digit code was sent by SMS to' : 'A 6-digit code was emailed to',
       verify: 'Verify',
       verifying: 'Verifying...',
       resend: 'Resend code',
       resendIn: (s: number) => `Resend available in ${s}s`,
-      back: 'Use a different account',
-      success: 'Signed in successfully!',
+      back: 'Go back',
       resent: 'A new code has been sent',
       invalid: 'Please enter the 6-digit code',
+      failed: 'Could not verify the code',
+      resendFailed: 'Could not send the code',
     }
 
   async function verifyCode(candidate: string) {
@@ -93,17 +110,14 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
 
     setVerifying(true)
     try {
-      const { error } = await verifyOtp(email, candidate)
+      const error = await onSubmit(candidate)
       if (error) {
-        toast.error(error.message)
+        toast.error(authMessage(error.message, lang, copy.failed))
         // Wrong code: clear the boxes and let the user retype from scratch.
         setDigits(EMPTY_DIGITS)
         autoSubmittedRef.current = false
         boxRefs.current[0]?.focus()
-        return
       }
-      toast.success(copy.success)
-      onVerified()
     } finally {
       setVerifying(false)
     }
@@ -119,7 +133,7 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
   }
 
   // Auto-submit the instant all 6 boxes are filled (typed or pasted) - saves
-  // an extra click, which matters a lot on a code that's only valid 2 minutes.
+  // an extra click on a code that is only valid for a few minutes.
   useEffect(() => {
     if (code.length === OTP_LENGTH && !autoSubmittedRef.current) {
       autoSubmittedRef.current = true
@@ -143,9 +157,9 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
     const digitsOnly = rawValue.replace(/\D/g, '')
 
     if (digitsOnly.length > 1) {
-      // The user typed/pasted multiple characters into one box (common on
-      // mobile keyboards with predictive text) - spread them across boxes
-      // starting here, same as a clipboard paste.
+      // Several characters landed in one box - a phone offering the code from
+      // the SMS fills it this way, and so does predictive text. Spread them
+      // across the boxes from here, same as a clipboard paste.
       distributeAcrossBoxes(digitsOnly, index)
       return
     }
@@ -201,33 +215,35 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
 
     setResending(true)
     try {
-      const { error } = await resendOtp(email)
-      if (error) {
-        toast.error(error.message)
+      const result = await onResend()
+      if (result.error) {
+        toast.error(authMessage(result.error.message, lang, copy.resendFailed))
         return
       }
       toast.success(copy.resent)
       setDigits(EMPTY_DIGITS)
       autoSubmittedRef.current = false
-      // A resend mints a brand new code, so both clocks start over.
-      setCooldown(RESEND_COOLDOWN_SECONDS)
+      setCooldown(result.waitSeconds ?? DEFAULT_COOLDOWN_SECONDS)
       boxRefs.current[0]?.focus()
     } finally {
       setResending(false)
     }
   }
 
+  const Icon = channel === 'sms' ? PhoneCheck : MailCheck
+
   return (
     <div>
-      {/* Header: icon + which inbox the code went to */}
+      {/* Header: icon + where the code went */}
       <div className="mb-6 text-center">
         <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-          <MailCheck size={26} />
+          <Icon size={26} />
         </div>
         <h2 className="text-xl font-semibold text-slate-800">{copy.title}</h2>
         <p className="mt-1 text-sm text-slate-500">
-          {copy.sentTo} <span className="font-semibold text-slate-700">{email}</span>
+          {copy.sentTo} <span className="whitespace-nowrap font-semibold text-slate-700">{target}</span>
         </p>
+        {note && <p className="mx-auto mt-2 max-w-xs text-xs leading-relaxed text-slate-500">{note}</p>}
       </div>
 
       <form onSubmit={handleFormSubmit} className="space-y-4">
@@ -241,7 +257,8 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
               type="text"
               inputMode="numeric"
               autoComplete={index === 0 ? 'one-time-code' : 'off'}
-              maxLength={1}
+              aria-label={`${lang === 'bn' ? 'কোডের সংখ্যা' : 'Code digit'} ${index + 1}`}
+              maxLength={index === 0 ? OTP_LENGTH : 1}
               value={digit}
               disabled={verifying}
               onChange={e => handleBoxChange(index, e.target.value)}
@@ -264,7 +281,7 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
       </form>
 
       {/* Resend (with live countdown) + optional back link */}
-      <div className="mt-5 flex items-center justify-between text-sm">
+      <div className="mt-5 flex items-center justify-between gap-3 text-sm">
         <button
           type="button"
           onClick={handleResend}
@@ -277,10 +294,12 @@ export default function OtpVerifyForm({ email, onVerified, onBack }: OtpVerifyFo
 
         {onBack && (
           <button type="button" onClick={onBack} className="text-slate-500 hover:text-slate-700">
-            {copy.back}
+            {backLabel || copy.back}
           </button>
         )}
       </div>
+
+      {footer && <div className="mt-4 border-t border-slate-100 pt-4 text-center text-sm">{footer}</div>}
     </div>
   )
 }
