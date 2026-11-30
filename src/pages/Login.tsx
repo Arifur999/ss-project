@@ -6,6 +6,7 @@ import { Lang, useLang } from '../context/LanguageContext'
 import toast from 'react-hot-toast'
 import { useBusinessBrandName } from '../lib/businessBrand'
 import { authMessage } from '../lib/authMessages'
+import { ApiError } from '../lib/httpClient'
 import { normalizeBdPhone } from '../lib/bdPhone'
 import { identifierValue, parseLoginIdentifier } from '../lib/loginIdentifier'
 import {
@@ -68,6 +69,9 @@ const panelCopy = {
     noteTwoFactor: 'Two-step sign-in is on for this account.',
     toEmail: "Not getting the SMS? Send the code to my email",
     tryAgainIn: 'Please try again in {s} seconds',
+    skipCode: 'Not getting the SMS? Continue without the code',
+    notLinked: 'No account signs in with this number yet. If you opened your account with an email address, enter that email and your password here.',
+    emailLogin: 'Sign in with email / password',
     backToPhone: 'Use a different number',
   },
   bn: {
@@ -101,6 +105,9 @@ const panelCopy = {
     noteTwoFactor: 'এই অ্যাকাউন্টে দুই-ধাপের লগইন চালু আছে।',
     toEmail: 'SMS পাচ্ছেন না? কোডটি আমার ইমেইলে পাঠান',
     tryAgainIn: '{s} সেকেন্ড পর আবার চেষ্টা করুন',
+    skipCode: 'SMS পাচ্ছেন না? কোড ছাড়াই এগিয়ে যান',
+    notLinked: 'এই নম্বর দিয়ে এখনো কোনো অ্যাকাউন্টে লগইন করা যায় না। আগে ইমেইল দিয়ে অ্যাকাউন্ট খুলে থাকলে এখানে সেই ইমেইল ও পাসওয়ার্ড দিন।',
+    emailLogin: 'ইমেইল / পাসওয়ার্ড দিয়ে লগইন',
     backToPhone: 'অন্য নম্বর ব্যবহার করুন',
   },
 } satisfies Record<Lang, Record<string, string>>
@@ -120,7 +127,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   // Why the password form is showing, when the server sent us there.
-  const [passwordReason, setPasswordReason] = useState<'confirm_phone' | 'verify_account' | null>(null)
+  const [passwordReason, setPasswordReason] = useState<'confirm_phone' | 'verify_account' | 'not_linked' | null>(null)
   const [codeStep, setCodeStep] = useState<CodeStep | null>(null)
   const { adoptAccount } = useAuth()
   const { lang, setLang } = useLang()
@@ -154,6 +161,18 @@ export default function Login() {
       setPasswordReason(result.reason === 'password' ? null : result.reason)
       setMode('password')
     } catch (error) {
+      // No account signs in with this number. For most people who meet this
+      // it is not a mistake: they opened their account with an email address
+      // before numbers existed, and theirs was never attached. A red toast
+      // told them nothing they could act on - so they are taken to the form
+      // that will let them in, and told what to type.
+      if (error instanceof ApiError && error.status === 404) {
+        setIdentifier('')
+        setPassword('')
+        setPasswordReason('not_linked')
+        setMode('password')
+        return
+      }
       fail(error)
     } finally {
       setLoading(false)
@@ -207,7 +226,7 @@ export default function Login() {
   }
 
   // Ask for the code again - or, with `channel`, by the other route.
-  async function sendCodeAgain(channel?: CodeChannel): Promise<OtpResendResult & { channel?: CodeChannel }> {
+  async function sendCodeAgain(channel?: CodeChannel): Promise<OtpResendResult & { channel?: CodeChannel; signedIn?: boolean }> {
     if (!codeStep) return {}
     try {
       if (codeStep.kind === 'code') {
@@ -223,8 +242,9 @@ export default function Login() {
       // The code stopped being needed between the two calls (two-step was
       // switched off elsewhere): the password alone has signed in.
       adoptAccount(result)
+      toast.success(copy.signedIn)
       navigate('/')
-      return {}
+      return { signedIn: true }
     } catch (error) {
       return { error: error instanceof Error ? error : new Error(copy.failed) }
     }
@@ -236,6 +256,7 @@ export default function Login() {
       fail(result.error)
       return
     }
+    if (result.signedIn) return
     // Inside the wait between two codes the server sends nothing new and
     // reports the one still outstanding. Say so, rather than leave a button
     // that appears to have done nothing.
@@ -293,6 +314,13 @@ export default function Login() {
               <button type="button" onClick={() => { leaveCodeStep(); showPasswordForm() }} className="font-semibold text-slate-700 hover:text-slate-950">
                 {copy.usePassword}
               </button>
+            ) : codeStep.sent.canSkip ? (
+              // The code here is asked for, not required: the password was
+              // right. Asking for the other route is how the server is told
+              // "it has not arrived" - and it answers by signing in.
+              <button type="button" onClick={() => switchChannel('email')} className="font-semibold text-slate-700 hover:text-slate-950">
+                {copy.skipCode}
+              </button>
             ) : codeStep.sent.channel === 'sms' && codeStep.sent.canUseEmail ? (
               <button type="button" onClick={() => switchChannel('email')} className="font-semibold text-slate-700 hover:text-slate-950">
                 {copy.toEmail}
@@ -324,11 +352,16 @@ export default function Login() {
             </button>
           </form>
 
-          <div className="mt-4 text-center">
-            <button type="button" onClick={showPasswordForm} className="text-sm font-semibold text-slate-600 underline-offset-4 hover:text-slate-950 hover:underline">
-              {copy.usePassword}
-            </button>
-          </div>
+          {/* A full-width button, not a line of small text. Every account
+              opened before phone sign-in gets in this way, and on the first
+              day too many of their owners never found the link. */}
+          <button
+            type="button"
+            onClick={showPasswordForm}
+            className="mt-3 w-full rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50"
+          >
+            {copy.emailLogin}
+          </button>
 
           <p className="mt-6 text-center text-sm text-slate-500">
             {copy.newOwner} <Link to="/register" className="font-semibold text-slate-900 hover:text-slate-600">{copy.register}</Link>
@@ -343,7 +376,7 @@ export default function Login() {
 
           {passwordReason && (
             <div className="mb-4 rounded-xl border border-brand-blue/30 bg-brand-blue-soft px-3 py-3 text-sm font-medium leading-relaxed text-brand-blue">
-              {passwordReason === 'confirm_phone' ? copy.confirmPhone : copy.verifyAccount}
+              {passwordReason === 'confirm_phone' ? copy.confirmPhone : passwordReason === 'not_linked' ? copy.notLinked : copy.verifyAccount}
             </div>
           )}
 

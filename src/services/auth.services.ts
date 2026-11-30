@@ -67,6 +67,8 @@ export interface CodeSent {
   reason?: 'verify_account' | 'confirm_phone' | 'two_factor'
   /** Whether "send it to my email instead" can be offered. */
   canUseEmail?: boolean
+  /** The code is only being asked for, not required: "continue without it" can be offered. */
+  canSkip?: boolean
 }
 
 /** No code was sent: ask for the password. */
