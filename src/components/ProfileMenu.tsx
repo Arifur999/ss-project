@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { BuildingsIcon as Building2, CaretDownIcon as ChevronDown, EnvelopeSimpleIcon as Mail, PhoneIcon as Phone, GearSixIcon as SettingsIcon } from '@phosphor-icons/react'
+import { BuildingsIcon as Building2, CaretDownIcon as ChevronDown, EnvelopeSimpleIcon as Mail, PhoneIcon as Phone, GearSixIcon as SettingsIcon, ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { useLang } from '../context/LanguageContext'
 import { useBusinessBrand } from '../lib/businessBrand'
 import BusinessInfoModal from './BusinessInfoModal'
+import SecurityModal from './SecurityModal'
 
 /**
  * The signed-in identity, in the header beside the bell.
@@ -14,10 +15,11 @@ import BusinessInfoModal from './BusinessInfoModal'
  */
 export default function ProfileMenu() {
   const { profile, user } = useAuth()
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const brand = useBusinessBrand()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [security, setSecurity] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -98,16 +100,24 @@ export default function ProfileMenu() {
             )}
           </div>
 
-          <div className="border-t border-neutral-200 p-3">
+          <div className="space-y-2 border-t border-neutral-200 p-3">
             <button type="button" onClick={openBusinessInfo} className="btn-primary w-full justify-center text-xs">
               <SettingsIcon size={14} />
               {t('settings_updateBusinessInfo', 'Update business info')}
+            </button>
+            {/* The sign-in number and two-step sign-in. A person's own
+                settings, so it is here for every role rather than on the
+                owner's Settings page. */}
+            <button type="button" onClick={() => { setOpen(false); setSecurity(true) }} className="btn-secondary w-full justify-center text-xs">
+              <ShieldCheck size={14} />
+              {lang === 'bn' ? 'লগইন ও নিরাপত্তা' : 'Login & security'}
             </button>
           </div>
         </div>
       )}
 
       {editing && <BusinessInfoModal onClose={() => setEditing(false)} />}
+      {security && <SecurityModal onClose={() => setSecurity(false)} />}
     </div>
   )
 }
