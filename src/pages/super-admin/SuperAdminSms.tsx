@@ -9,12 +9,15 @@ import {
   adminCreateSmsPackage,
   adminDeleteSmsPackage,
   adminGetOtpSmsLog,
+  adminSendOtpSmsTest,
+  adminSetOtpSmsTemplate,
   adminGetSmsBalance,
   adminGetSmsPackages,
   adminGetSmsPurchases,
   adminUpdateSmsPackage,
   adminUpdateSmsPurchase,
   type OtpSmsLog,
+  type OtpSmsTestResult,
   type SmsPackage,
   type SmsPurchase,
 } from '../../services/sms.services'
@@ -199,7 +202,7 @@ export default function SuperAdminSms() {
         <StatCard title="SMS revenue" value={formatBDT(revenue)} icon={<Package size={20} />} color="green" />
       </div>
 
-      {otpLog && <OtpSmsPanel log={otpLog} />}
+      {otpLog && <OtpSmsPanel log={otpLog} onChange={setOtpLog} />}
 
       {/* Packages */}
       <div className="card mb-6 p-0">
@@ -344,12 +347,26 @@ export default function SuperAdminSms() {
  * These are paid for from the gateway balance above, and when one cannot be
  * sent the code goes to the account's email instead - right for the person
  * signing in, invisible from here. So the failures are listed with what the
- * gateway actually said, and the one sentence above the table says what to do
- * about the commonest of them.
+ * gateway actually said.
+ *
+ * The wording is editable here too, with a test send, because it is not ours
+ * alone to decide: the gateway runs every message past a content filter, and
+ * its first answer to the built-in wording was "SPAM detected". Which text it
+ * accepts - or which template it has approved for the account - can only be
+ * found by asking it, so this is where it is asked.
  */
-function OtpSmsPanel({ log }: { log: OtpSmsLog }) {
+function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSmsLog) => void }) {
+  const [wording, setWording] = useState(log.template || log.default_template)
+  const [testPhone, setTestPhone] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<OtpSmsTestResult | null>(null)
+
   const lastFailure = log.recent.find(row => !row.success)
   const lastWasFailure = log.recent[0] ? !log.recent[0].success : false
+  const saved = log.template || log.default_template
+  const dirty = wording.trim() !== saved.trim()
+  const usingDefault = !log.template
 
   const advice = !log.gateway_configured
     ? 'The SMS gateway is not set up on the server (MRAM_API_KEY / MRAM_SENDER_ID are missing), so every sign-in code goes by email.'
@@ -358,6 +375,42 @@ function OtpSmsPanel({ log }: { log: OtpSmsLog }) {
       : log.recent.length === 0
         ? 'No sign-in code has been sent by SMS yet.'
         : 'Sign-in codes are going out by SMS.'
+
+  // What the text in the box would look like on a phone, and what it costs.
+  const sample = wording.replace(/{{\s*code\s*}}/g, '123456').replace(/{{\s*minutes\s*}}/g, '5').replace(/{{\s*app\s*}}/g, 'Furnify')
+  const unicode = Array.from(sample).some(char => char.charCodeAt(0) > 127)
+  const parts = sample.length <= (unicode ? 70 : 160) ? 1 : Math.ceil(sample.length / (unicode ? 67 : 153))
+  const hasCode = /{{\s*code\s*}}/.test(wording)
+
+  async function save(next: string) {
+    setSaving(true)
+    try {
+      const updated = await adminSetOtpSmsTemplate(next)
+      onChange(updated)
+      setWording(updated.template || updated.default_template)
+      toast.success('Wording saved')
+    } catch (error: any) {
+      toast.error(error.message || 'Could not save the wording')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function sendTest() {
+    if (!testPhone.trim()) return toast.error('Enter a phone number to send the test to')
+    setTesting(true)
+    setTestResult(null)
+    try {
+      // The text in the box, saved or not - so a wording can be tried first.
+      const result = await adminSendOtpSmsTest(testPhone.trim(), wording.trim())
+      setTestResult(result)
+      adminGetOtpSmsLog().then(onChange).catch(() => undefined)
+    } catch (error: any) {
+      toast.error(error.message || 'Could not send the test')
+    } finally {
+      setTesting(false)
+    }
+  }
 
   return (
     <div className="card mb-6 p-0">
@@ -375,6 +428,71 @@ function OtpSmsPanel({ log }: { log: OtpSmsLog }) {
         <p className="mt-1 text-xs text-slate-400">
           Paid from the gateway balance, not from any shop's SMS credits. When a code cannot be sent by SMS it goes to the account's email, so nobody is locked out.
         </p>
+      </div>
+
+      {/* The wording, and a way to ask the gateway whether it will carry it. */}
+      <div className="grid gap-4 border-b border-slate-100 p-4 lg:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="otp-sms-wording">Message wording</label>
+          <textarea
+            id="otp-sms-wording"
+            value={wording}
+            onChange={event => setWording(event.target.value)}
+            rows={3}
+            maxLength={400}
+            className="input min-h-[84px] resize-y"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Write <code className="rounded bg-slate-100 px-1">{'{{code}}'}</code> where the 6-digit code goes. Also available:{' '}
+            <code className="rounded bg-slate-100 px-1">{'{{minutes}}'}</code> and <code className="rounded bg-slate-100 px-1">{'{{app}}'}</code>.
+            If the gateway approved a template for you, type it here exactly as approved.
+          </p>
+          <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <span className="font-semibold text-slate-800">On the phone:</span> {sample || '-'}
+            <div className={`mt-1 font-semibold ${parts > 1 ? 'text-brand-red' : 'text-slate-500'}`}>
+              {sample.length} characters, {unicode ? 'unicode (Bangla)' : 'plain text'} - billed as {parts} SMS{parts > 1 ? ' each time' : ''}
+            </div>
+          </div>
+          {!hasCode && <p className="mt-1 text-xs font-semibold text-brand-red">The message must contain {'{{code}}'}.</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button className="btn-primary !px-3 !py-1.5 text-sm" disabled={saving || !dirty || !hasCode} onClick={() => save(wording.trim())}>
+              {saving ? 'Saving...' : 'Save wording'}
+            </button>
+            {!usingDefault && (
+              <button className="btn-secondary !px-3 !py-1.5 text-sm" disabled={saving} onClick={() => save('')}>
+                Back to the built-in wording
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <label className="label" htmlFor="otp-sms-test-phone">Send a test to</label>
+          <div className="flex gap-2">
+            <input
+              id="otp-sms-test-phone"
+              type="tel"
+              value={testPhone}
+              onChange={event => setTestPhone(event.target.value)}
+              placeholder="01XXXXXXXXX"
+              className="input"
+            />
+            <button className="btn-secondary shrink-0 !px-3 !py-1.5 text-sm" disabled={testing || !hasCode} onClick={sendTest}>
+              {testing ? 'Sending...' : 'Send test SMS'}
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Sends the wording in the box - saved or not - with the code 123456, which opens nothing. Costs one SMS when the gateway accepts it.
+          </p>
+          {testResult && (
+            <div className={`mt-3 rounded-xl px-3 py-2 text-sm ${testResult.success ? 'bg-green-50 text-brand-green' : 'bg-red-50 text-brand-red'}`}>
+              <p className="font-bold">
+                {testResult.success ? 'The gateway accepted it. Check the phone, then save this wording.' : `The gateway refused it: ${testResult.error || 'no reason given'}`}
+              </p>
+              {testResult.raw && <p className="mt-1 break-all text-xs opacity-80">Gateway reply: {testResult.raw}</p>}
+            </div>
+          )}
+        </div>
       </div>
 
       {log.recent.length > 0 && (
@@ -414,4 +532,5 @@ const OTP_PURPOSE_LABELS: Record<string, string> = {
   password_step: 'Registration / two-step',
   reset_password: 'Password reset',
   change_phone: 'Changing number',
+  test: 'Test message',
 }
