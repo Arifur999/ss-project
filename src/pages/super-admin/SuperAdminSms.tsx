@@ -8,11 +8,13 @@ import { formatBDT } from './superAdminLive'
 import {
   adminCreateSmsPackage,
   adminDeleteSmsPackage,
+  adminGetOtpSmsLog,
   adminGetSmsBalance,
   adminGetSmsPackages,
   adminGetSmsPurchases,
   adminUpdateSmsPackage,
   adminUpdateSmsPurchase,
+  type OtpSmsLog,
   type SmsPackage,
   type SmsPurchase,
 } from '../../services/sms.services'
@@ -71,6 +73,7 @@ export default function SuperAdminSms() {
   const [packages, setPackages] = useState<SmsPackage[]>([])
   const [purchases, setPurchases] = useState<SmsPurchase[]>([])
   const [balance, setBalance] = useState<{ balance: number | null; raw: string } | null>(null)
+  const [otpLog, setOtpLog] = useState<OtpSmsLog | null>(null)
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
@@ -95,6 +98,9 @@ export default function SuperAdminSms() {
     }
     // Balance is best-effort - the gateway may be unconfigured in dev.
     adminGetSmsBalance().then(setBalance).catch(() => setBalance(null))
+    // Also best-effort: the rest of the page must still load on a server that
+    // predates this list.
+    adminGetOtpSmsLog().then(setOtpLog).catch(() => setOtpLog(null))
   }
 
   function openCreate() {
@@ -192,6 +198,8 @@ export default function SuperAdminSms() {
         <StatCard title="Credits sold" value={String(soldCredits)} icon={<MessageSquareText size={20} />} color="green" />
         <StatCard title="SMS revenue" value={formatBDT(revenue)} icon={<Package size={20} />} color="green" />
       </div>
+
+      {otpLog && <OtpSmsPanel log={otpLog} />}
 
       {/* Packages */}
       <div className="card mb-6 p-0">
@@ -328,4 +336,82 @@ export default function SuperAdminSms() {
       )}
     </div>
   )
+}
+
+/**
+ * Sign-in codes sent by SMS.
+ *
+ * These are paid for from the gateway balance above, and when one cannot be
+ * sent the code goes to the account's email instead - right for the person
+ * signing in, invisible from here. So the failures are listed with what the
+ * gateway actually said, and the one sentence above the table says what to do
+ * about the commonest of them.
+ */
+function OtpSmsPanel({ log }: { log: OtpSmsLog }) {
+  const lastFailure = log.recent.find(row => !row.success)
+  const lastWasFailure = log.recent[0] ? !log.recent[0].success : false
+
+  const advice = !log.gateway_configured
+    ? 'The SMS gateway is not set up on the server (MRAM_API_KEY / MRAM_SENDER_ID are missing), so every sign-in code goes by email.'
+    : lastWasFailure && lastFailure
+      ? `The latest code could not be sent by SMS and went by email instead. The gateway said: "${lastFailure.error || 'no reason given'}".`
+      : log.recent.length === 0
+        ? 'No sign-in code has been sent by SMS yet.'
+        : 'Sign-in codes are going out by SMS.'
+
+  return (
+    <div className="card mb-6 p-0">
+      <div className="border-b border-slate-100 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-slate-900">Sign-in codes by SMS</h2>
+          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <span className="badge-green">Sent today: {log.sent_today}</span>
+            <span className={log.failed_today > 0 ? 'badge-red' : 'badge-green'}>Failed today: {log.failed_today}</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">Last 7 days: {log.sent_7_days} sent, {log.failed_7_days} failed</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">Daily cap: {log.daily_cap}</span>
+          </div>
+        </div>
+        <p className={`mt-2 text-sm ${!log.gateway_configured || lastWasFailure ? 'font-semibold text-brand-red' : 'text-slate-500'}`}>{advice}</p>
+        <p className="mt-1 text-xs text-slate-400">
+          Paid from the gateway balance, not from any shop's SMS credits. When a code cannot be sent by SMS it goes to the account's email, so nobody is locked out.
+        </p>
+      </div>
+
+      {log.recent.length > 0 && (
+        <TableScroller>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="table-header">
+                <th className="px-4 py-2.5 text-left">When</th>
+                <th className="px-4 py-2.5 text-left">Number</th>
+                <th className="px-4 py-2.5 text-left">For</th>
+                <th className="px-4 py-2.5 text-left">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {log.recent.map(row => (
+                <tr key={row.id} className="border-t border-slate-100">
+                  <td className="whitespace-nowrap px-4 py-2 text-slate-600">{new Date(row.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                  <td className="whitespace-nowrap px-4 py-2 font-medium tracking-wide text-slate-800">{row.phone}</td>
+                  <td className="whitespace-nowrap px-4 py-2 text-slate-600">{OTP_PURPOSE_LABELS[row.purpose] || row.purpose}</td>
+                  <td className="px-4 py-2">
+                    {row.success
+                      ? <span className="badge-green">Sent</span>
+                      : <span className="font-medium text-brand-red">Failed - {row.error || 'no reason given'}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroller>
+      )}
+    </div>
+  )
+}
+
+const OTP_PURPOSE_LABELS: Record<string, string> = {
+  login: 'Sign-in',
+  password_step: 'Registration / two-step',
+  reset_password: 'Password reset',
+  change_phone: 'Changing number',
 }

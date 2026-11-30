@@ -73,3 +73,15 @@ export const adminGetSmsPurchases = () => http.get<SmsPurchase[]>('/sms/admin/pu
 export const adminUpdateSmsPurchase = (id: string, status: 'pending' | 'paid' | 'rejected') =>
   http.patch<SmsPurchase>(`/sms/admin/purchases/${id}`, { status })
 export const adminGetSmsBalance = () => http.get<{ success: boolean; balance: number | null; raw: string }>('/sms/admin/balance')
+
+/** The sign-in codes the platform tried to send by SMS, with the gateway's reason for each that failed. */
+export interface OtpSmsLog {
+  gateway_configured: boolean
+  daily_cap: number
+  sent_today: number
+  failed_today: number
+  sent_7_days: number
+  failed_7_days: number
+  recent: Array<{ id: string; phone: string; purpose: string; success: boolean; error: string; created_at: string }>
+}
+export const adminGetOtpSmsLog = () => http.get<OtpSmsLog>('/sms/admin/otp-log')
