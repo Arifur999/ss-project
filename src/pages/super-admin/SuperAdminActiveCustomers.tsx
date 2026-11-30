@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { ShowMore, SortHeading } from '../../components/ShowMore'
+import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
+import { useShowMore } from '../../lib/useShowMore'
 import { ProhibitIcon as Ban, CalendarCheckIcon as CalendarClock, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, ClockCounterClockwiseIcon as TimerReset, UsersIcon as Users, WalletIcon as Wallet } from '@phosphor-icons/react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import toast from 'react-hot-toast'
@@ -50,10 +53,14 @@ export default function SuperAdminActiveCustomers() {
     }
   }
 
+  // Fewest days left first: the plan about to run out is the renewal to chase.
+  const [daysSort, setDaysSort] = useState<SortDirection>('asc')
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return customers.filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
-  }, [customers, query])
+    const matching = customers.filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
+    return sortByDaysLeft(matching, c => c.expiry_date, daysSort)
+  }, [customers, query, daysSort])
+  const more = useShowMore(filtered)
 
   const totalRevenue = useMemo(() => customers.reduce((sum, c) => sum + Number(c.total_paid || 0), 0), [customers])
   const expiringSoon = useMemo(() => customers.filter(c => c.days_left !== null && c.days_left <= 7).length, [customers])
@@ -154,12 +161,12 @@ export default function SuperAdminActiveCustomers() {
                 <th className="px-4 py-3 text-left">Plan</th>
                 <th className="px-4 py-3 text-right">Amount Paid</th>
                 <th className="px-4 py-3 text-left">Expiry</th>
-                <th className="px-4 py-3 text-right">Days Left</th>
+                <th className="px-4 py-3 text-right"><SortHeading label="Days Left" align="right" direction={daysSort} onToggle={() => setDaysSort(current => (current === 'asc' ? 'desc' : 'asc'))} /></th>
                 <th className="px-4 py-3 text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((customer, index) => {
+              {more.visible.map((customer, index) => {
                 const days = customer.days_left ?? 0
                 return (
                   <tr key={customer.id} className="table-row">
@@ -193,6 +200,7 @@ export default function SuperAdminActiveCustomers() {
               {filtered.length === 0 && (
                 <tr><td colSpan={7} className="py-10 text-center text-slate-400">No active paid customers yet</td></tr>
               )}
+              <ShowMore colSpan={7} remaining={more.remaining} step={more.step} onClick={more.showMore} />
             </tbody>
           </table>
         )}

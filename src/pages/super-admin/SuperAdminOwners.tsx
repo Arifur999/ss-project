@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { ShowMore, SortHeading } from '../../components/ShowMore'
+import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
+import { useShowMore } from '../../lib/useShowMore'
 import { WarningIcon as AlertTriangle, ProhibitIcon as Ban, CheckCircleIcon as CheckCircle2, PencilSimpleIcon as Edit, EyeIcon as Eye, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, TimerIcon as TimerOff } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import Modal from '../../components/Modal'
@@ -113,16 +116,20 @@ export default function SuperAdminOwners() {
     }
   }
 
+  // Fewest days left first: whoever is about to lapse is at the top.
+  const [daysSort, setDaysSort] = useState<SortDirection>('asc')
   const filteredOwners = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return owners.filter(owner => {
+    const matching = owners.filter(owner => {
       const matchesStatus = statusFilter === 'all' || owner.effectiveStatus === statusFilter
       const matchesQuery = !q || [owner.name, owner.business, owner.email, owner.phone, owner.effectiveStatus, owner.plan].some(value =>
         String(value).toLowerCase().includes(q),
       )
       return matchesStatus && matchesQuery
     })
-  }, [owners, query, statusFilter])
+    return sortByDaysLeft(matching, owner => owner.expiryDate, daysSort)
+  }, [owners, query, statusFilter, daysSort])
+  const more = useShowMore(filteredOwners)
 
   function openEdit(owner: LiveOwner) {
     setEditingOwner(owner)
@@ -278,13 +285,13 @@ export default function SuperAdminOwners() {
                 <th className="px-4 py-3 text-left">Active Plan</th>
                 <th className="px-4 py-3 text-left">Status</th>
                 <th className="px-4 py-3 text-left">Activation Date</th>
-                <th className="px-4 py-3 text-left">Days Left</th>
+                <th className="px-4 py-3 text-left"><SortHeading label="Days Left" direction={daysSort} onToggle={() => setDaysSort(current => (current === 'asc' ? 'desc' : 'asc'))} /></th>
                 <th className="px-4 py-3 text-left">Change Plan</th>
                 <th className="px-4 py-3 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filteredOwners.map((owner, index) => {
+              {more.visible.map((owner, index) => {
                 const remaining = daysLeftLabel(owner.expiryDate)
                 const online = isOwnerOnline(owner.lastActive)
                 return (
@@ -369,6 +376,7 @@ export default function SuperAdminOwners() {
                   <td colSpan={10} className="py-10 text-center text-slate-400">Loading owners...</td>
                 </tr>
               )}
+              <ShowMore colSpan={10} remaining={more.remaining} step={more.step} onClick={more.showMore} />
             </tbody>
           </table>
         </TableScroller>

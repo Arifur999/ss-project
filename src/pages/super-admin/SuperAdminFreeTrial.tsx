@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { ShowMore, SortHeading } from '../../components/ShowMore'
+import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
+import { useShowMore } from '../../lib/useShowMore'
 import { ProhibitIcon as Ban, CheckCircleIcon as CheckCircle2, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, ClockCounterClockwiseIcon as TimerReset } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -24,6 +27,8 @@ export default function SuperAdminFreeTrial() {
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  // Fewest days left first: the trial about to end is the one worth a call.
+  const [daysSort, setDaysSort] = useState<SortDirection>('asc')
 
   useEffect(() => {
     refresh()
@@ -43,10 +48,12 @@ export default function SuperAdminFreeTrial() {
 
   const trialOwners = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return owners
+    const matching = owners
       .filter(owner => owner.planType === 'free_trial')
       .filter(owner => !q || [owner.name, owner.email, owner.phone, owner.address, owner.business].some(v => String(v).toLowerCase().includes(q)))
-  }, [owners, query])
+    return sortByDaysLeft(matching, owner => owner.expiryDate, daysSort)
+  }, [owners, query, daysSort])
+  const more = useShowMore(trialOwners)
 
   async function runAction(ownerId: string, payload: Record<string, any>, successMessage: string) {
     setBusyId(ownerId)
@@ -119,13 +126,13 @@ export default function SuperAdminFreeTrial() {
                 <th className="text-left py-3 px-4">Phone</th>
                 <th className="text-left py-3 px-4">Address</th>
                 <th className="text-left py-3 px-4">Trial Start</th>
-                <th className="text-right py-3 px-4">Days Left</th>
+                <th className="text-right py-3 px-4"><SortHeading label="Days Left" align="right" direction={daysSort} onToggle={() => setDaysSort(current => (current === 'asc' ? 'desc' : 'asc'))} /></th>
                 <th className="text-center py-3 px-4">Status</th>
                 <th className="text-center py-3 px-4">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {trialOwners.map((owner, index) => {
+              {more.visible.map((owner, index) => {
                 const remaining = daysLeft(owner.expiryDate)
                 const isBanned = owner.effectiveStatus === 'blocked' || owner.effectiveStatus === 'suspended'
                 return (
@@ -179,6 +186,7 @@ export default function SuperAdminFreeTrial() {
               {trialOwners.length === 0 && (
                 <tr><td colSpan={9} className="text-center py-10 text-slate-400">No free-trial users yet</td></tr>
               )}
+              <ShowMore colSpan={9} remaining={more.remaining} step={more.step} onClick={more.showMore} />
             </tbody>
           </table>
         )}

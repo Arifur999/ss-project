@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { ShowMore, SortHeading } from '../../components/ShowMore'
+import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
+import { useShowMore } from '../../lib/useShowMore'
 import { WarningIcon as AlertTriangle, EyeIcon as Eye, LockIcon as Lock, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, TrashIcon as Trash2, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
 import PageHeader from '../../components/PageHeader'
@@ -42,10 +45,13 @@ export default function SuperAdminManageOwners() {
     }
   }
 
+  const [daysSort, setDaysSort] = useState<SortDirection>('asc')
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return owners.filter(o => !q || [o.name, o.business, o.email, o.phone, o.address].some(v => String(v || '').toLowerCase().includes(q)))
-  }, [owners, query])
+    const matching = owners.filter(o => !q || [o.name, o.business, o.email, o.phone, o.address].some(v => String(v || '').toLowerCase().includes(q)))
+    return sortByDaysLeft(matching, o => o.expiryDate, daysSort)
+  }, [owners, query, daysSort])
+  const more = useShowMore(filtered)
 
   function openReset(owner: LiveOwner) {
     setResetTarget(owner)
@@ -96,13 +102,13 @@ export default function SuperAdminManageOwners() {
                   <th className="px-4 py-3 text-left">Owner</th>
                   <th className="px-4 py-3 text-left">Active Plan</th>
                   <th className="px-4 py-3 text-right">Days Using</th>
-                  <th className="px-4 py-3 text-right">Days Left</th>
+                  <th className="px-4 py-3 text-right"><SortHeading label="Days Left" align="right" direction={daysSort} onToggle={() => setDaysSort(current => (current === 'asc' ? 'desc' : 'asc'))} /></th>
                   <th className="px-4 py-3 text-center">Status</th>
                   <th className="px-4 py-3 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((owner, index) => {
+                {more.visible.map((owner, index) => {
                   const remaining = daysLeft(owner.expiryDate)
                   return (
                     <tr key={owner.owner_id} className="table-row">
@@ -134,6 +140,7 @@ export default function SuperAdminManageOwners() {
                 {filtered.length === 0 && (
                   <tr><td colSpan={7} className="py-10 text-center text-slate-400">No owners found</td></tr>
                 )}
+                <ShowMore colSpan={7} remaining={more.remaining} step={more.step} onClick={more.showMore} />
               </tbody>
             </table>
           </TableScroller>
