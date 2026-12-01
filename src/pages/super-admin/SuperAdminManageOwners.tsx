@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import DayRangeFilter from '../../components/DayRangeFilter'
-import { inDayRange, type DayRange } from '../../lib/dayRange'
+import DayRangeFilter, { NewBadge, SortSelect } from '../../components/DayRangeFilter'
+import { countByDayRange, friendlyWhen, inDayRange, type DayRange } from '../../lib/dayRange'
+import { OWNER_ORDERS, OWNER_ORDER_LABELS, orderOwners, type OwnerOrder } from '../../lib/ownerOrder'
 import { ShowMore, SortHeading } from '../../components/ShowMore'
-import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
 import { useShowMore } from '../../lib/useShowMore'
 import { WarningIcon as AlertTriangle, EyeIcon as Eye, LockIcon as Lock, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, TrashIcon as Trash2, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
@@ -47,15 +47,17 @@ export default function SuperAdminManageOwners() {
     }
   }
 
-  const [daysSort, setDaysSort] = useState<SortDirection>('asc')
+  const [order, setOrder] = useState<OwnerOrder>('newest')
   const [joined, setJoined] = useState<DayRange>('all')
-  const filtered = useMemo(() => {
+  const searched = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const matching = owners
-      .filter(o => inDayRange(o.joinedAt, joined))
-      .filter(o => !q || [o.name, o.business, o.email, o.phone, o.address].some(v => String(v || '').toLowerCase().includes(q)))
-    return sortByDaysLeft(matching, o => o.expiryDate, daysSort)
-  }, [owners, query, daysSort, joined])
+    return owners.filter(o => !q || [o.name, o.business, o.email, o.phone, o.address].some(v => String(v || '').toLowerCase().includes(q)))
+  }, [owners, query])
+  const dayCounts = useMemo(() => countByDayRange(searched, o => o.joinedAt), [searched])
+  const filtered = useMemo(() => {
+    const matching = searched.filter(o => inDayRange(o.joinedAt, joined))
+    return orderOwners(matching, { joinedOf: o => o.joinedAt, expiryOf: o => o.expiryDate }, order)
+  }, [searched, order, joined])
   const more = useShowMore(filtered)
 
   function openReset(owner: LiveOwner) {
@@ -89,9 +91,13 @@ export default function SuperAdminManageOwners() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by name, business, email, phone..." className="input pl-9" />
         </div>
-        <DayRangeFilter label="Registered" value={joined} onChange={setJoined} />
         <span className="text-sm text-slate-600">Showing <b>{filtered.length}</b> of {owners.length}</span>
         <button onClick={refresh} className="btn-secondary flex items-center gap-2 bg-white"><RefreshCw size={15} /> Refresh</button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <DayRangeFilter label="Registered" value={joined} onChange={setJoined} counts={dayCounts} />
+        <span className="ml-auto"><SortSelect value={order} onChange={setOrder} options={OWNER_ORDERS.map(order => ({ value: order, label: OWNER_ORDER_LABELS[order] }))} /></span>
       </div>
 
       <div className="card overflow-hidden p-0">
@@ -108,7 +114,7 @@ export default function SuperAdminManageOwners() {
                   <th className="px-4 py-3 text-left">Owner</th>
                   <th className="px-4 py-3 text-left">Active Plan</th>
                   <th className="px-4 py-3 text-right">Days Using</th>
-                  <th className="px-4 py-3 text-right"><SortHeading label="Days Left" align="right" direction={daysSort} onToggle={() => setDaysSort(current => (current === 'asc' ? 'desc' : 'asc'))} /></th>
+                  <th className="px-4 py-3 text-right"><SortHeading label="Days Left" align="right" active={order === 'endingSoon' || order === 'mostDaysLeft'} direction={order === 'mostDaysLeft' ? 'desc' : 'asc'} onToggle={() => setOrder(current => (current === 'endingSoon' ? 'mostDaysLeft' : 'endingSoon'))} /></th>
                   <th className="px-4 py-3 text-center">Status</th>
                   <th className="px-4 py-3 text-center">Actions</th>
                 </tr>
@@ -120,9 +126,9 @@ export default function SuperAdminManageOwners() {
                     <tr key={owner.owner_id} className="table-row">
                       <td className="px-4 py-2.5 text-slate-500">{index + 1}</td>
                       <td className="px-4 py-2.5">
-                        <p className="font-semibold text-slate-800">{owner.business || owner.name || '-'}</p>
+                        <p className="font-semibold text-slate-800">{owner.business || owner.name || '-'}<NewBadge joinedAt={owner.joinedAt} /></p>
                         <p className="text-xs text-slate-500">{owner.name} · {owner.email}</p>
-                        <p className="text-xs text-slate-400">{owner.phone}</p>
+                        <p className="text-xs text-slate-400">{owner.phone} · Registered {friendlyWhen(owner.joinedAt) || formatDate(owner.joinedAt)}</p>
                       </td>
                       <td className="px-4 py-2.5"><span className="badge-green">{planTypeLabel(owner.planType)}</span></td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold text-slate-700">{registeredDays(owner.joinedAt)} days</td>

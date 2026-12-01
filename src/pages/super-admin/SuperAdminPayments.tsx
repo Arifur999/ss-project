@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import DayRangeFilter from '../../components/DayRangeFilter'
-import { inDayRange, type DayRange } from '../../lib/dayRange'
+import { countByDayRange, inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { effectiveStatus } from '../../lib/subscriptionState'
@@ -135,7 +135,7 @@ export default function SuperAdminPayments() {
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <DayRangeFilter label="Date" value={paidOn} onChange={setPaidOn} />
+        <DayRangeFilter label="Date" value={paidOn} onChange={setPaidOn} counts={countByDayRange(payments, payment => payment.date)} />
         <span className="text-sm text-slate-600">Showing <b>{shownPayments.length}</b> of {payments.length}</span>
       </div>
 

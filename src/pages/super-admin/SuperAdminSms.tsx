@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import DayRangeFilter from '../../components/DayRangeFilter'
-import { inDayRange, type DayRange } from '../../lib/dayRange'
+import { countByDayRange, inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { CheckCircleIcon as CheckCircle2, ChatTextIcon as MessageSquareText, PackageIcon as Package, PencilSimpleIcon as Pencil, PlusIcon as Plus, ArrowsClockwiseIcon as RefreshCcw, TrashIcon as Trash2, WalletIcon as Wallet, XIcon as X } from '@phosphor-icons/react'
@@ -257,7 +257,7 @@ export default function SuperAdminSms() {
       <div className="card overflow-hidden p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
           <h2 className="text-base font-bold text-slate-900">SMS Purchases</h2>
-          <DayRangeFilter label="Date" value={purchasedOn} onChange={setPurchasedOn} />
+          <DayRangeFilter label="Date" value={purchasedOn} onChange={setPurchasedOn} counts={countByDayRange(purchases, purchase => purchase.created_at)} />
         </div>
         <TableScroller className="overflow-x-auto">
           <table className="w-full min-w-[1000px] text-sm">
@@ -544,7 +544,7 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
             </button>
           ))}
           <span className="ml-auto">
-            <DayRangeFilter label="Date" value={logDay} onChange={setLogDay} />
+            <DayRangeFilter label="Date" value={logDay} onChange={setLogDay} counts={countByDayRange(log.recent, row => row.created_at)} />
           </span>
         </div>
         <TableScroller>

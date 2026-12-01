@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import DayRangeFilter from '../../components/DayRangeFilter'
-import { inDayRange, type DayRange } from '../../lib/dayRange'
+import DayRangeFilter, { SortSelect } from '../../components/DayRangeFilter'
+import { countByDayRange, inDayRange, type DayRange } from '../../lib/dayRange'
+import { OWNER_ORDERS, OWNER_ORDER_LABELS, orderOwners, type OwnerOrder } from '../../lib/ownerOrder'
 import { ShowMore, SortHeading } from '../../components/ShowMore'
-import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
 import { useShowMore } from '../../lib/useShowMore'
 import { ProhibitIcon as Ban, CalendarCheckIcon as CalendarClock, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, ClockCounterClockwiseIcon as TimerReset, UsersIcon as Users, WalletIcon as Wallet } from '@phosphor-icons/react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -55,16 +55,17 @@ export default function SuperAdminActiveCustomers() {
     }
   }
 
-  // Fewest days left first: the plan about to run out is the renewal to chase.
-  const [daysSort, setDaysSort] = useState<SortDirection>('asc')
+  // Newest plan first, the same as the owner tables; "Fewest days left" is one
+  // choice away for chasing renewals.
+  const [order, setOrder] = useState<OwnerOrder>('newest')
   const [started, setStarted] = useState<DayRange>('all')
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     const matching = customers
       .filter(c => inDayRange(c.start_date, started))
       .filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
-    return sortByDaysLeft(matching, c => c.expiry_date, daysSort)
-  }, [customers, query, daysSort, started])
+    return orderOwners(matching, { joinedOf: c => c.start_date, expiryOf: c => c.expiry_date }, order)
+  }, [customers, query, order, started])
   const more = useShowMore(filtered)
 
   const totalRevenue = useMemo(() => customers.reduce((sum, c) => sum + Number(c.total_paid || 0), 0), [customers])
@@ -149,7 +150,8 @@ export default function SuperAdminActiveCustomers() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by business, name, email, phone..." className="input pl-9" />
         </div>
-        <DayRangeFilter label="Plan started" value={started} onChange={setStarted} />
+        <DayRangeFilter label="Plan started" value={started} onChange={setStarted} counts={countByDayRange(customers, c => c.start_date)} />
+        <SortSelect value={order} onChange={setOrder} options={OWNER_ORDERS.map(item => ({ value: item, label: OWNER_ORDER_LABELS[item] }))} />
         <span className="text-sm text-slate-600">Showing <b>{filtered.length}</b> of {customers.length}</span>
         <button onClick={refresh} className="btn-secondary flex items-center gap-2 bg-white"><RefreshCw size={15} /> Refresh</button>
       </div>
@@ -168,7 +170,7 @@ export default function SuperAdminActiveCustomers() {
                 <th className="px-4 py-3 text-left">Plan</th>
                 <th className="px-4 py-3 text-right">Amount Paid</th>
                 <th className="px-4 py-3 text-left">Expiry</th>
-                <th className="px-4 py-3 text-right"><SortHeading label="Days Left" align="right" direction={daysSort} onToggle={() => setDaysSort(current => (current === 'asc' ? 'desc' : 'asc'))} /></th>
+                <th className="px-4 py-3 text-right"><SortHeading label="Days Left" align="right" active={order === 'endingSoon' || order === 'mostDaysLeft'} direction={order === 'mostDaysLeft' ? 'desc' : 'asc'} onToggle={() => setOrder(current => (current === 'endingSoon' ? 'mostDaysLeft' : 'endingSoon'))} /></th>
                 <th className="px-4 py-3 text-center">Actions</th>
               </tr>
             </thead>

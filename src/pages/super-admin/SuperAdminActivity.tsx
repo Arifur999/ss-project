@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import DayRangeFilter from '../../components/DayRangeFilter'
-import { inDayRange, type DayRange } from '../../lib/dayRange'
+import { countByDayRange, inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { PulseIcon as Activity, ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react'
@@ -71,7 +71,7 @@ export default function SuperAdminActivity() {
       <PageHeader title="Logs and Activity" subtitle="Audit trail for owner, payment, role and platform changes" />
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <DayRangeFilter label="Date" value={day} onChange={setDay} />
+        <DayRangeFilter label="Date" value={day} onChange={setDay} counts={countByDayRange(activities, activity => activity.at)} />
         <span className="text-sm text-slate-600">Showing <b>{shownActivities.length}</b> of {activities.length}</span>
       </div>
 
