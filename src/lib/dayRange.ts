@@ -48,3 +48,41 @@ export function inDayRange(value: string | Date | null | undefined, range: DayRa
   if (!Number.isFinite(at)) return false
   return at >= bounds.from.getTime() && at < bounds.to.getTime()
 }
+
+/**
+ * How many rows fall in each range - the numbers on the filter's buttons.
+ *
+ * Shown before anything is clicked, because the count is usually the whole
+ * answer: "Today 3, Yesterday 11" says how sign-ups are going without opening
+ * either list.
+ */
+export function countByDayRange<T>(
+  rows: T[],
+  dateOf: (row: T) => string | Date | null | undefined,
+  now: Date = new Date(),
+): Record<DayRange, number> {
+  const counts: Record<DayRange, number> = { all: rows.length, today: 0, yesterday: 0, last7: 0, month: 0 }
+  for (const row of rows) {
+    const date = dateOf(row)
+    for (const range of ['today', 'yesterday', 'last7', 'month'] as const) {
+      if (inDayRange(date, range, now)) counts[range] += 1
+    }
+  }
+  return counts
+}
+
+/**
+ * A date the way somebody would say it: "Today, 10:42 PM", "Yesterday,
+ * 9:15 PM", and a plain date for anything older. Empty when there is no
+ * readable date.
+ */
+export function friendlyWhen(value: string | Date | null | undefined, now: Date = new Date()): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  if (inDayRange(date, 'today', now)) return `Today, ${time}`
+  if (inDayRange(date, 'yesterday', now)) return `Yesterday, ${time}`
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+}

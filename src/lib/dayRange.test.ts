@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayRangeBounds, inDayRange } from './dayRange'
+import { countByDayRange, dayRangeBounds, friendlyWhen, inDayRange } from './dayRange'
 
 // Built from local-time parts, as the filter itself works: "today" is the
 // viewer's calendar day wherever the test happens to run.
@@ -64,5 +64,43 @@ describe('dayRangeBounds', () => {
 
   it('has no bounds for all time', () => {
     expect(dayRangeBounds('all', NOW)).toBeNull()
+  })
+})
+
+describe('countByDayRange', () => {
+  const rows = [
+    { at: new Date(2026, 11, 1, 9, 0) },
+    { at: new Date(2026, 11, 1, 14, 0) },
+    { at: new Date(2026, 10, 30, 22, 40) },
+    { at: new Date(2026, 10, 27, 10, 0) },
+    { at: new Date(2026, 9, 3, 10, 0) },
+    { at: null },
+  ]
+  const now = new Date(2026, 11, 1, 15, 30)
+
+  it('counts every range at once', () => {
+    expect(countByDayRange(rows, row => row.at, now)).toEqual({ all: 6, today: 2, yesterday: 1, last7: 4, month: 2 })
+  })
+
+  it('counts an empty list as all zeros', () => {
+    expect(countByDayRange([], () => null, now)).toEqual({ all: 0, today: 0, yesterday: 0, last7: 0, month: 0 })
+  })
+})
+
+describe('friendlyWhen', () => {
+  const now = new Date(2026, 11, 1, 15, 30)
+
+  it('says today and yesterday in words, with the time', () => {
+    expect(friendlyWhen(new Date(2026, 11, 1, 9, 5), now)).toBe('Today, 9:05 AM')
+    expect(friendlyWhen(new Date(2026, 10, 30, 22, 42), now)).toBe('Yesterday, 10:42 PM')
+  })
+
+  it('falls back to the date for anything older', () => {
+    expect(friendlyWhen(new Date(2026, 10, 24, 10, 0), now)).toBe('24 Nov 2026')
+  })
+
+  it('is empty without a readable date', () => {
+    expect(friendlyWhen(null, now)).toBe('')
+    expect(friendlyWhen('nonsense', now)).toBe('')
   })
 })
