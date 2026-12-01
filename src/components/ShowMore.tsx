@@ -1,5 +1,5 @@
 import React from 'react'
-import { CaretDownIcon as ChevronDown, CaretUpIcon as ChevronUp } from '@phosphor-icons/react'
+import { CaretDownIcon as ChevronDown, CaretUpDownIcon as ChevronUpDown, CaretUpIcon as ChevronUp } from '@phosphor-icons/react'
 import type { SortDirection } from '../lib/daysLeftSort'
 
 /**
@@ -39,16 +39,21 @@ export function ShowMore({ remaining, step, onClick, colSpan }: { remaining: num
  * A column heading that sorts: click to flip between fewest-first and
  * most-first. The arrow shows which way it is going now.
  */
-export function SortHeading({ label, direction, onToggle, align = 'left' }: { label: string; direction: SortDirection; onToggle: () => void; align?: 'left' | 'right' | 'center' }) {
+export function SortHeading({ label, direction, onToggle, align = 'left', active = true }: { label: string; direction: SortDirection; onToggle: () => void; align?: 'left' | 'right' | 'center'; /** False when the table is sorted by something else: the arrow is then a neutral up-down. */ active?: boolean }) {
+  const title = !active
+    ? 'Click to sort by days left'
+    : direction === 'asc' ? 'Fewest days first - click for most days first' : 'Most days first - click for fewest days first'
   return (
     <button
       type="button"
       onClick={onToggle}
-      title={direction === 'asc' ? 'Fewest days first - click for most days first' : 'Most days first - click for fewest days first'}
+      title={title}
       className={`inline-flex items-center gap-1 font-[inherit] uppercase tracking-[inherit] hover:opacity-80 ${align === 'right' ? 'flex-row-reverse' : ''}`}
     >
       {label}
-      {direction === 'asc' ? <ChevronUp size={12} weight="bold" /> : <ChevronDown size={12} weight="bold" />}
+      {!active
+        ? <ChevronUpDown size={12} weight="bold" className="opacity-50" />
+        : direction === 'asc' ? <ChevronUp size={12} weight="bold" /> : <ChevronDown size={12} weight="bold" />}
     </button>
   )
 }
