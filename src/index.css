@@ -863,6 +863,34 @@
     page-break-inside: avoid !important;
   }
 
+  /* A table that may run over several pages.
+   *
+   * The rule above keeps every invoice table in one piece, which is right for
+   * a table that fits and wrong for one that does not: a purchase voucher of
+   * thirty-four lines cannot fit under its letterhead, so the browser moved
+   * the WHOLE table to page two and left page one blank below the header.
+   * A table marked print-flow starts where it stands and continues on the
+   * next page. Its rows still never split (the tr rule above), and its
+   * heading row is repeated at the top of each page.
+   */
+  .invoice-print-page table.print-flow,
+  .invoice-print-page table.print-flow tbody {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .invoice-print-page table.print-flow thead {
+    display: table-header-group;
+  }
+
+  /* The totals under such a table stay together: a lone "Due" line on a page
+     of its own is the figure the supplier most needs, separated from the sum
+     it belongs to. */
+  .invoice-print-page .print-keep {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
   .due-receipt-print-page {
     page: due-receipt;
     position: fixed !important;

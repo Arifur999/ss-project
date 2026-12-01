@@ -789,10 +789,14 @@ export default function PurchaseLedger() {
                   </div>
                 </div>
 
-                <table className="mt-5 w-full text-[9px] border border-slate-600">
+                {/* print-flow: a long voucher starts under the letterhead and
+                    runs on to the next page, instead of being moved whole to
+                    page two (see index.css). The # column is wide enough for
+                    three digits and never wraps - at 24px a "20" broke in two. */}
+                <table className="print-flow mt-5 w-full text-[9px] border border-slate-600">
                   <thead>
                     <tr className="bg-white">
-                      <th className="border border-slate-600 px-1.5 py-2 text-center w-6">#</th>
+                      <th className="border border-slate-600 px-1 py-2 text-center w-8 whitespace-nowrap">#</th>
                       <th className="border border-slate-600 px-1.5 py-2 text-left">Product Code</th>
                       <th className="border border-slate-600 px-1.5 py-2 text-left">Product</th>
                       <th className="border border-slate-600 px-1.5 py-2 text-right">DP Amount<br />(৳)</th>
@@ -807,7 +811,7 @@ export default function PurchaseLedger() {
                   <tbody>
                     {selectedInvoice.items.map((item: any, index: number) => (
                       <tr key={item.id || index}>
-                        <td className="border border-slate-600 px-1.5 py-2 text-center">{index + 1}</td>
+                        <td className="border border-slate-600 px-1 py-2 text-center whitespace-nowrap">{index + 1}</td>
                         <td className="border border-slate-600 px-1.5 py-2 font-mono">{item.product_code || '-'}</td>
                         <td className="border border-slate-600 px-1.5 py-2">{item.product_name || '-'}</td>
                         <td className="border border-slate-600 px-1.5 py-2 text-right">{formatCurr(Number(item.dp_price || 0))}</td>
@@ -830,7 +834,7 @@ export default function PurchaseLedger() {
                     shop does not trust. supplierPositionBefore still exists,
                     tested, in lib/purchaseAmounts.ts, so the ladder can come
                     back the day the right basis is settled. */}
-                <div className="mt-4 flex justify-end text-[11px] leading-tight">
+                <div className="print-keep mt-4 flex justify-end text-[11px] leading-tight">
                   <div className="w-full max-w-[3in] space-y-1.5">
                     <div className="flex justify-between"><span>Subtotal</span><span>{formatCurr(selectedInvoice.total_dp_amount)}</span></div>
                     <div className="flex justify-between"><span>(-) Discount</span><span>{formatCurr(selectedInvoice.discount_amount)}</span></div>
