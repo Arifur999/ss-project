@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore, SortHeading } from '../../components/ShowMore'
 import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
 import { useShowMore } from '../../lib/useShowMore'
@@ -118,6 +120,8 @@ export default function SuperAdminOwners() {
 
   // Fewest days left first: whoever is about to lapse is at the top.
   const [daysSort, setDaysSort] = useState<SortDirection>('asc')
+  // Which day they registered: "who came today, who came yesterday".
+  const [joined, setJoined] = useState<DayRange>('all')
   const filteredOwners = useMemo(() => {
     const q = query.trim().toLowerCase()
     const matching = owners.filter(owner => {
@@ -125,10 +129,10 @@ export default function SuperAdminOwners() {
       const matchesQuery = !q || [owner.name, owner.business, owner.email, owner.phone, owner.effectiveStatus, owner.plan].some(value =>
         String(value).toLowerCase().includes(q),
       )
-      return matchesStatus && matchesQuery
+      return matchesStatus && matchesQuery && inDayRange(owner.joinedAt, joined)
     })
     return sortByDaysLeft(matching, owner => owner.expiryDate, daysSort)
-  }, [owners, query, statusFilter, daysSort])
+  }, [owners, query, statusFilter, daysSort, joined])
   const more = useShowMore(filteredOwners)
 
   function openEdit(owner: LiveOwner) {
@@ -270,6 +274,10 @@ export default function SuperAdminOwners() {
             <option value="all">All statuses</option>
             {filterOptions.map(state => <option key={state} value={state}>{statusLabel(state)}</option>)}
           </select>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <DayRangeFilter label="Registered" value={joined} onChange={setJoined} />
+          <span className="text-sm text-slate-600">Showing <b>{filteredOwners.length}</b> of {owners.length}</span>
         </div>
       </div>
 

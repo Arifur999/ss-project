@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore, SortHeading } from '../../components/ShowMore'
 import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
 import { useShowMore } from '../../lib/useShowMore'
@@ -46,11 +48,14 @@ export default function SuperAdminManageOwners() {
   }
 
   const [daysSort, setDaysSort] = useState<SortDirection>('asc')
+  const [joined, setJoined] = useState<DayRange>('all')
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const matching = owners.filter(o => !q || [o.name, o.business, o.email, o.phone, o.address].some(v => String(v || '').toLowerCase().includes(q)))
+    const matching = owners
+      .filter(o => inDayRange(o.joinedAt, joined))
+      .filter(o => !q || [o.name, o.business, o.email, o.phone, o.address].some(v => String(v || '').toLowerCase().includes(q)))
     return sortByDaysLeft(matching, o => o.expiryDate, daysSort)
-  }, [owners, query, daysSort])
+  }, [owners, query, daysSort, joined])
   const more = useShowMore(filtered)
 
   function openReset(owner: LiveOwner) {
@@ -84,7 +89,8 @@ export default function SuperAdminManageOwners() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by name, business, email, phone..." className="input pl-9" />
         </div>
-        <span className="text-sm text-slate-600">Total: <b>{owners.length}</b></span>
+        <DayRangeFilter label="Registered" value={joined} onChange={setJoined} />
+        <span className="text-sm text-slate-600">Showing <b>{filtered.length}</b> of {owners.length}</span>
         <button onClick={refresh} className="btn-secondary flex items-center gap-2 bg-white"><RefreshCw size={15} /> Refresh</button>
       </div>
 

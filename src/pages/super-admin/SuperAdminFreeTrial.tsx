@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore, SortHeading } from '../../components/ShowMore'
 import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
 import { useShowMore } from '../../lib/useShowMore'
@@ -29,6 +31,8 @@ export default function SuperAdminFreeTrial() {
   const [busyId, setBusyId] = useState<string | null>(null)
   // Fewest days left first: the trial about to end is the one worth a call.
   const [daysSort, setDaysSort] = useState<SortDirection>('asc')
+  // Which day they registered: "who came today, who came yesterday".
+  const [joined, setJoined] = useState<DayRange>('all')
 
   useEffect(() => {
     refresh()
@@ -50,9 +54,10 @@ export default function SuperAdminFreeTrial() {
     const q = query.trim().toLowerCase()
     const matching = owners
       .filter(owner => owner.planType === 'free_trial')
+      .filter(owner => inDayRange(owner.joinedAt, joined))
       .filter(owner => !q || [owner.name, owner.email, owner.phone, owner.address, owner.business].some(v => String(v).toLowerCase().includes(q)))
     return sortByDaysLeft(matching, owner => owner.expiryDate, daysSort)
-  }, [owners, query, daysSort])
+  }, [owners, query, daysSort, joined])
   const more = useShowMore(trialOwners)
 
   async function runAction(ownerId: string, payload: Record<string, any>, successMessage: string) {
@@ -107,6 +112,7 @@ export default function SuperAdminFreeTrial() {
             className="input pl-9"
           />
         </div>
+        <DayRangeFilter label="Registered" value={joined} onChange={setJoined} />
         <span className="text-sm text-slate-600">Total: <b>{trialOwners.length}</b> · Active: <b className="text-brand-green">{activeCount}</b></span>
         <button onClick={refresh} className="btn-secondary bg-white flex items-center gap-2"><RefreshCw size={15} /> Refresh</button>
       </div>
