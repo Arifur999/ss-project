@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { CheckCircleIcon as CheckCircle2, ChatTextIcon as MessageSquareText, PackageIcon as Package, PencilSimpleIcon as Pencil, PlusIcon as Plus, ArrowsClockwiseIcon as RefreshCcw, TrashIcon as Trash2, WalletIcon as Wallet, XIcon as X } from '@phosphor-icons/react'
@@ -77,7 +79,9 @@ function gatewayBalanceNote(state: { balance: number | null; raw: string } | nul
 export default function SuperAdminSms() {
   const [packages, setPackages] = useState<SmsPackage[]>([])
   const [purchases, setPurchases] = useState<SmsPurchase[]>([])
-  const morePurchases = useShowMore(purchases)
+  const [purchasedOn, setPurchasedOn] = useState<DayRange>('all')
+  const shownPurchases = purchases.filter(purchase => inDayRange(purchase.created_at, purchasedOn))
+  const morePurchases = useShowMore(shownPurchases)
   const [balance, setBalance] = useState<{ balance: number | null; raw: string } | null>(null)
   const [otpLog, setOtpLog] = useState<OtpSmsLog | null>(null)
   const [loading, setLoading] = useState(true)
@@ -251,8 +255,9 @@ export default function SuperAdminSms() {
 
       {/* Purchases */}
       <div className="card overflow-hidden p-0">
-        <div className="border-b border-slate-100 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
           <h2 className="text-base font-bold text-slate-900">SMS Purchases</h2>
+          <DayRangeFilter label="Date" value={purchasedOn} onChange={setPurchasedOn} />
         </div>
         <TableScroller className="overflow-x-auto">
           <table className="w-full min-w-[1000px] text-sm">
@@ -273,8 +278,8 @@ export default function SuperAdminSms() {
               {loading && (
                 <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-400">Loading purchases...</td></tr>
               )}
-              {!loading && purchases.length === 0 && (
-                <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-400">No SMS purchases yet</td></tr>
+              {!loading && shownPurchases.length === 0 && (
+                <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-400">{purchases.length === 0 ? 'No SMS purchases yet' : 'No purchases in this period'}</td></tr>
               )}
               {!loading && morePurchases.visible.map(p => (
                 <tr key={p.id} className="table-row">
@@ -372,8 +377,10 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
   // each, with more on request - the list had become a wall of one day's
   // refusals with the sends that mattered somewhere underneath.
   const [tab, setTab] = useState<'sent' | 'failed'>('sent')
-  const sentRows = log.recent.filter(row => row.success)
-  const failedRows = log.recent.filter(row => !row.success)
+  const [logDay, setLogDay] = useState<DayRange>('all')
+  const dayRows = log.recent.filter(row => inDayRange(row.created_at, logDay))
+  const sentRows = dayRows.filter(row => row.success)
+  const failedRows = dayRows.filter(row => !row.success)
   const tabRows = tab === 'sent' ? sentRows : failedRows
   const moreRows = useShowMore(tabRows, 5)
 
@@ -523,7 +530,7 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
 
       {log.recent.length > 0 && (
         <>
-        <div className="flex gap-2 border-b border-slate-100 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
           {([['sent', 'Sent', sentRows.length], ['failed', 'Failed', failedRows.length]] as const).map(([key, label, count]) => (
             <button
               key={key}
@@ -536,6 +543,9 @@ function OtpSmsPanel({ log, onChange }: { log: OtpSmsLog; onChange: (log: OtpSms
               {label} ({count})
             </button>
           ))}
+          <span className="ml-auto">
+            <DayRangeFilter label="Date" value={logDay} onChange={setLogDay} />
+          </span>
         </div>
         <TableScroller>
           <table className="w-full text-sm">

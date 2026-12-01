@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { EnvelopeSimpleIcon as Mail, ArrowsClockwiseIcon as RefreshCw, MagnifyingGlassIcon as Search, PaperPlaneTiltIcon as Send, TrendDownIcon as TrendingDown, UserMinusIcon as UserX, XIcon as X } from '@phosphor-icons/react'
@@ -55,10 +57,13 @@ export default function SuperAdminChurned() {
     }
   }
 
+  const [expired, setExpired] = useState<DayRange>('all')
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return customers.filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
-  }, [customers, query])
+    return customers
+      .filter(c => inDayRange(c.expiry_date, expired))
+      .filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
+  }, [customers, query, expired])
 
   const more = useShowMore(filtered)
   const lostRevenue = useMemo(() => customers.reduce((sum, c) => sum + Number(c.total_paid || 0), 0), [customers])
@@ -103,6 +108,8 @@ export default function SuperAdminChurned() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by business, name, email, phone..." className="input pl-9" />
         </div>
+        <DayRangeFilter label="Expired" value={expired} onChange={setExpired} />
+        <span className="text-sm text-slate-600">Showing <b>{filtered.length}</b> of {customers.length}</span>
         <button onClick={refresh} className="btn-secondary flex items-center gap-2 bg-white"><RefreshCw size={15} /> Refresh</button>
       </div>
 

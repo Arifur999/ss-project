@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore, SortHeading } from '../../components/ShowMore'
 import { sortByDaysLeft, type SortDirection } from '../../lib/daysLeftSort'
 import { useShowMore } from '../../lib/useShowMore'
@@ -55,11 +57,14 @@ export default function SuperAdminActiveCustomers() {
 
   // Fewest days left first: the plan about to run out is the renewal to chase.
   const [daysSort, setDaysSort] = useState<SortDirection>('asc')
+  const [started, setStarted] = useState<DayRange>('all')
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const matching = customers.filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
+    const matching = customers
+      .filter(c => inDayRange(c.start_date, started))
+      .filter(c => !q || [c.business_name, c.full_name, c.email, c.phone].some(v => String(v || '').toLowerCase().includes(q)))
     return sortByDaysLeft(matching, c => c.expiry_date, daysSort)
-  }, [customers, query, daysSort])
+  }, [customers, query, daysSort, started])
   const more = useShowMore(filtered)
 
   const totalRevenue = useMemo(() => customers.reduce((sum, c) => sum + Number(c.total_paid || 0), 0), [customers])
@@ -144,6 +149,8 @@ export default function SuperAdminActiveCustomers() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by business, name, email, phone..." className="input pl-9" />
         </div>
+        <DayRangeFilter label="Plan started" value={started} onChange={setStarted} />
+        <span className="text-sm text-slate-600">Showing <b>{filtered.length}</b> of {customers.length}</span>
         <button onClick={refresh} className="btn-secondary flex items-center gap-2 bg-white"><RefreshCw size={15} /> Refresh</button>
       </div>
 

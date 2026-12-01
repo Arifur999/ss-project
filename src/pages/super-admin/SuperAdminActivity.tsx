@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { PulseIcon as Activity, ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react'
@@ -11,6 +13,8 @@ interface ActivityRow {
   type: string
   detail: string
   time: string
+  /** When it happened, as recorded - "time" above is only the words shown. */
+  at: string
 }
 
 const SECURITY_ACTIONS = new Set(['owner_blocked', 'owner_deleted', 'subscription_updated'])
@@ -37,7 +41,9 @@ function timeAgo(value: string) {
 
 export default function SuperAdminActivity() {
   const [activities, setActivities] = useState<ActivityRow[]>([])
-  const more = useShowMore(activities)
+  const [day, setDay] = useState<DayRange>('all')
+  const shownActivities = activities.filter(activity => inDayRange(activity.at, day))
+  const more = useShowMore(shownActivities)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -49,6 +55,7 @@ export default function SuperAdminActivity() {
           type: SECURITY_ACTIONS.has(row.action) ? 'security' : 'activity',
           detail: [row.detail, row.actor_email && `by ${row.actor_email}`].filter(Boolean).join(' — '),
           time: timeAgo(row.created_at),
+          at: row.created_at,
         })))
       } catch (error: any) {
         toast.error(error.message || 'Failed to load activities')
@@ -63,11 +70,16 @@ export default function SuperAdminActivity() {
     <div className="p-4 sm:p-6">
       <PageHeader title="Logs and Activity" subtitle="Audit trail for owner, payment, role and platform changes" />
 
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <DayRangeFilter label="Date" value={day} onChange={setDay} />
+        <span className="text-sm text-slate-600">Showing <b>{shownActivities.length}</b> of {activities.length}</span>
+      </div>
+
       <div className="card">
         <div className="space-y-4">
           {loading && <p className="py-6 text-center text-sm text-slate-400">Loading activity...</p>}
-          {!loading && activities.length === 0 && (
-            <p className="py-6 text-center text-sm text-slate-400">No activity recorded yet</p>
+          {!loading && shownActivities.length === 0 && (
+            <p className="py-6 text-center text-sm text-slate-400">{activities.length === 0 ? 'No activity recorded yet' : 'No activity in this period'}</p>
           )}
           {!loading && more.visible.map((activity, index) => (
             <div key={`${activity.title}-${index}`} className="flex gap-3 rounded-lg border border-slate-100 p-3">

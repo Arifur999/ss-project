@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react'
+import DayRangeFilter from '../../components/DayRangeFilter'
+import { inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { effectiveStatus } from '../../lib/subscriptionState'
@@ -45,7 +47,11 @@ interface PaymentRow {
 
 export default function SuperAdminPayments() {
   const [payments, setPayments] = useState<PaymentRow[]>([])
-  const more = useShowMore(payments)
+  // The table can be narrowed to a day; the totals above it stay the totals
+  // of everything, so the cards never change meaning with the filter.
+  const [paidOn, setPaidOn] = useState<DayRange>('all')
+  const shownPayments = payments.filter(payment => inDayRange(payment.date, paidOn))
+  const more = useShowMore(shownPayments)
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   // Row whose owner contact card is open (eye icon), so a pending payment can
@@ -128,6 +134,11 @@ export default function SuperAdminPayments() {
         <StatCard title="Transactions" value={String(payments.length)} icon={<CreditCard size={20} />} color="blue" />
       </div>
 
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <DayRangeFilter label="Date" value={paidOn} onChange={setPaidOn} />
+        <span className="text-sm text-slate-600">Showing <b>{shownPayments.length}</b> of {payments.length}</span>
+      </div>
+
       <div className="card overflow-hidden p-0">
         <TableScroller className="overflow-x-auto">
           <table className="w-full min-w-[1100px] text-sm">
@@ -150,9 +161,9 @@ export default function SuperAdminPayments() {
                   <td colSpan={9} className="px-4 py-8 text-center text-slate-400">Loading payments...</td>
                 </tr>
               )}
-              {!loading && payments.length === 0 && (
+              {!loading && shownPayments.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">No subscription payments yet</td>
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">{payments.length === 0 ? 'No subscription payments yet' : 'No payments in this period'}</td>
                 </tr>
               )}
               {!loading && more.visible.map(payment => (
