@@ -1,0 +1,567 @@
+/*
+ * The super admin's look, from the design canvas ("Super Admin" page, the dark
+ * menu version). Loaded only by the super admin layout, so nothing here can
+ * reach the shop owners' screens.
+ *
+ * Two parts:
+ *   1. sa-* classes, the design's own pieces, used by the rebuilt pages.
+ *   2. .sa-theme overrides of the app's shared classes (.card, .btn-primary,
+ *      .table-header, .badge-*), so the pages that are still the old ones
+ *      take the new look without their code being touched.
+ */
+
+.sa-theme {
+  --sa-ink: #111827;
+  --sa-ink-2: #374151;
+  --sa-muted: #6b7280;
+  --sa-faint: #9ca3af;
+  --sa-line: #e8e8ee;
+  --sa-line-2: #ececf1;
+  --sa-row-line: #f0f0f4;
+  --sa-head-bg: #f8f8fa;
+  --sa-page-bg: #fbfbfd;
+  --sa-dark: #040018;
+  font-family: 'Inter', 'Noto Sans Bengali', system-ui, sans-serif;
+  color: var(--sa-ink);
+}
+
+/* ---- page ------------------------------------------------------------- */
+
+.sa-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 26px 30px;
+  min-height: 100%;
+  background: var(--sa-page-bg);
+}
+
+.sa-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sa-h1 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--sa-ink);
+}
+
+.sa-sub {
+  margin: 5px 0 0;
+  font-size: 13.5px;
+  color: var(--sa-muted);
+}
+
+/* ---- surfaces --------------------------------------------------------- */
+
+.sa-card {
+  background: #ffffff;
+  border: 1px solid var(--sa-line);
+  border-radius: 16px;
+}
+
+.sa-card-pad {
+  padding: 18px 20px;
+}
+
+.sa-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+}
+
+.sa-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--sa-ink);
+}
+
+.sa-card-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--sa-muted);
+}
+
+/* ---- buttons ---------------------------------------------------------- */
+
+.sa-btn,
+.sa-btn-dark,
+.sa-btn-danger {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.sa-btn {
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  color: var(--sa-ink);
+}
+.sa-btn:hover { background: #f5f5f7; }
+
+.sa-btn-dark {
+  border: 0;
+  background: var(--sa-dark);
+  color: #ffffff;
+}
+.sa-btn-dark:hover { background: #000000; }
+
+.sa-btn-danger {
+  border: 1px solid #fecaca;
+  background: #ffffff;
+  color: #dc2626;
+}
+.sa-btn-danger:hover { background: #fef2f2; }
+
+.sa-btn:disabled,
+.sa-btn-dark:disabled,
+.sa-btn-danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.sa-btn-sm { height: 32px; padding: 0 11px; font-size: 12.5px; border-radius: 9px; }
+
+.sa-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  color: #374151;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.sa-icon-btn:hover { background: #f5f5f7; }
+
+.sa-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---- fields ----------------------------------------------------------- */
+
+.sa-field {
+  width: 100%;
+  height: 40px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 0 12px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  color: var(--sa-ink);
+}
+textarea.sa-field { height: auto; padding: 10px 12px; line-height: 1.5; }
+.sa-field:focus {
+  outline: none;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+}
+
+.sa-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sa-ink-2);
+}
+
+/* ---- segmented control (Today / 7 days / ...) ------------------------- */
+
+.sa-seg {
+  display: inline-flex;
+  gap: 2px;
+  background: #f1f1f5;
+  border-radius: 10px;
+  padding: 3px;
+}
+.sa-seg > button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 13px;
+  border-radius: 8px;
+  background: transparent;
+  color: #4b5563;
+  white-space: nowrap;
+}
+.sa-seg > button[aria-selected='true'] {
+  font-weight: 700;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+/* ---- underline tabs (Packages / Purchases / ...) ---------------------- */
+
+.sa-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--sa-line-2);
+  overflow-x: auto;
+}
+.sa-tabs > button {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sa-muted);
+  padding: 10px 14px 11px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.sa-tabs > button[aria-selected='true'] {
+  font-weight: 700;
+  color: var(--sa-ink);
+  border-bottom-color: var(--sa-dark);
+}
+
+/* ---- view chips with counts (All 64 / On trial 41 / ...) -------------- */
+
+.sa-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sa-chip {
+  height: 36px;
+  padding: 0 8px 0 14px;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.sa-chip:hover { background: #f5f5f7; }
+.sa-chip[aria-selected='true'] {
+  background: var(--sa-dark);
+  border-color: var(--sa-dark);
+  color: #ffffff;
+}
+.sa-chip-count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f1f1f5;
+  color: #4b5563;
+}
+.sa-chip[aria-selected='true'] .sa-chip-count {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+/* ---- count badge on a tab --------------------------------------------- */
+
+.sa-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- pills ------------------------------------------------------------ */
+
+.sa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.sa-pill-sm { padding: 2px 7px; font-size: 10.5px; letter-spacing: 0.02em; }
+.sa-pill-gray { background: #f3f4f6; color: #4b5563; }
+.sa-pill-indigo { background: #eef2ff; color: #3730a3; }
+.sa-pill-green { background: #dcfce7; color: #166534; }
+.sa-pill-emerald { background: #d1fae5; color: #065f46; }
+.sa-pill-amber { background: #fef3c7; color: #92400e; }
+.sa-pill-orange { background: #ffedd5; color: #c2410c; }
+.sa-pill-red { background: #fee2e2; color: #b91c1c; }
+.sa-pill-blue { background: #dbeafe; color: #1e40af; }
+.sa-pill-dark { background: var(--sa-dark); color: #ffffff; }
+
+/* ---- tables ----------------------------------------------------------- */
+
+.sa-table-wrap {
+  overflow-x: auto;
+}
+.sa-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+.sa-table th {
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sa-muted);
+  background: var(--sa-head-bg);
+  border-bottom: 1px solid var(--sa-line-2);
+  white-space: nowrap;
+}
+.sa-table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--sa-row-line);
+  vertical-align: middle;
+  font-size: 13.5px;
+  color: var(--sa-ink);
+}
+.sa-table tbody tr:last-child td { border-bottom: 0; }
+.sa-table tbody tr:hover td { background: #fafafc; }
+.sa-table .sa-right { text-align: right; }
+.sa-table-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--sa-row-line);
+  font-size: 13px;
+  color: var(--sa-muted);
+}
+
+.sa-strong { font-weight: 700; color: var(--sa-ink); }
+.sa-muted { color: var(--sa-muted); }
+.sa-faint { color: var(--sa-faint); }
+.sa-small { font-size: 12.5px; }
+
+/* ---- avatar ----------------------------------------------------------- */
+
+.sa-avatar {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+/* ---- notes and empty states ------------------------------------------- */
+
+.sa-note {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.sa-empty {
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--sa-faint);
+}
+
+/* ---- grids from the design -------------------------------------------- */
+
+.sa-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.sa-grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+.sa-grid-2 { display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; }
+.sa-grid-3 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+.sa-grid-d { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+
+@media (max-width: 1280px) {
+  .sa-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1024px) {
+  .sa-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sa-grid-2, .sa-grid-3, .sa-grid-d { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .sa-page { padding: 16px; }
+  .sa-grid-4, .sa-grid-6 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- the shell -------------------------------------------------------- */
+
+.sa-nav-item {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  background: transparent;
+  color: #ffffff;
+  text-decoration: none;
+}
+.sa-nav-item:hover { background: rgba(255, 255, 255, 0.07); }
+.sa-nav-item.active,
+.sa-nav-item.active:hover {
+  background: #ffffff;
+  color: #0b0a1a;
+}
+.sa-nav-badge {
+  margin-left: auto;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ef4444;
+  color: #ffffff;
+}
+.sa-nav-item.active .sa-nav-badge { background: var(--sa-dark); }
+.sa-nav-group {
+  padding: 6px 14px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #6f6c8f;
+}
+
+/* ---- the old pages, in the new look ----------------------------------- */
+/* Pages not yet rebuilt still use the app's shared classes. Inside the super
+   admin these take the design's shapes and colours, so every page matches
+   while the rebuild goes page by page. */
+
+.sa-theme .card {
+  background: #ffffff;
+  border: 1px solid var(--sa-line);
+  border-radius: 16px;
+}
+.sa-theme .btn-primary {
+  background: var(--sa-dark);
+  background-image: none;
+  box-shadow: none;
+  border-radius: 10px;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+.sa-theme .btn-primary:hover { background: #000000; background-image: none; }
+.sa-theme .btn-secondary {
+  border-radius: 10px;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  box-shadow: none;
+  border-color: #e5e7eb;
+}
+.sa-theme .input {
+  border-radius: 10px;
+  border-color: #e5e7eb;
+}
+.sa-theme .table-header th,
+.sa-theme .table-header td {
+  background: var(--sa-head-bg) !important;
+  background-image: none !important;
+  color: var(--sa-muted) !important;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--sa-line-2);
+  text-shadow: none;
+}
+.sa-theme .table-header,
+.sa-theme thead.table-header {
+  background: var(--sa-head-bg) !important;
+  background-image: none !important;
+}
+.sa-theme .table-row { border-bottom-color: var(--sa-row-line); }
+.sa-theme .table-row:hover { background: #fafafc; }
+.sa-theme .badge-green,
+.sa-theme .badge-red,
+.sa-theme .badge-orange,
+.sa-theme .badge-blue,
+.sa-theme .badge-slate {
+  padding: 4px 10px;
+  font-weight: 700;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sa-theme .badge-green { background: #dcfce7; color: #166534; }
+.sa-theme .badge-red { background: #fee2e2; color: #b91c1c; }
+.sa-theme .badge-orange { background: #ffedd5; color: #c2410c; }
+.sa-theme .badge-blue { background: #eef2ff; color: #3730a3; }
+.sa-theme .badge-slate { background: #f3f4f6; color: #4b5563; }
+.sa-theme h1.text-xl { font-size: 23px; font-weight: 800; letter-spacing: -0.01em; color: var(--sa-ink); }
+.sa-theme .table-header th button,
+.sa-theme .table-header th a,
+.sa-theme .table-header th svg {
+  color: var(--sa-muted) !important;
+}
+.sa-theme .table-header th:first-child,
+.sa-theme .table-header th:last-child {
+  border-radius: 0;
+}
+.sa-theme table thead {
+  background-color: var(--sa-head-bg);
+}
