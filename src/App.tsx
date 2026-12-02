@@ -85,20 +85,20 @@ const LoanLedger = lazyWithReload(() => import('./pages/loans/LoanLedger'))
 const LoanDashboard = lazyWithReload(() => import('./pages/loans/LoanDashboard'))
 const Marketing = lazyWithReload(() => import('./pages/Marketing'))
 const RecycleBin = lazyWithReload(() => import('./pages/RecycleBin'))
-const SuperAdminDashboard = lazyWithReload(() => import('./pages/super-admin/SuperAdminDashboard'))
-const SuperAdminOwners = lazyWithReload(() => import('./pages/super-admin/SuperAdminOwners'))
-const SuperAdminFreeTrial = lazyWithReload(() => import('./pages/super-admin/SuperAdminFreeTrial'))
-const SuperAdminActiveCustomers = lazyWithReload(() => import('./pages/super-admin/SuperAdminActiveCustomers'))
-const SuperAdminChurned = lazyWithReload(() => import('./pages/super-admin/SuperAdminChurned'))
-const SuperAdminManageOwners = lazyWithReload(() => import('./pages/super-admin/SuperAdminManageOwners'))
-const SuperAdminPayments = lazyWithReload(() => import('./pages/super-admin/SuperAdminPayments'))
 const SuperAdminFinance = lazyWithReload(() => import('./pages/super-admin/SuperAdminFinance'))
 const SuperAdminReports = lazyWithReload(() => import('./pages/super-admin/SuperAdminReports'))
-const SuperAdminSettings = lazyWithReload(() => import('./pages/super-admin/SuperAdminSettings'))
 const SuperAdminActivity = lazyWithReload(() => import('./pages/super-admin/SuperAdminActivity'))
 const SuperAdminSms = lazyWithReload(() => import('./pages/super-admin/SuperAdminSms'))
-const SuperAdminNotifications = lazyWithReload(() => import('./pages/super-admin/SuperAdminNotifications'))
 const SuperAdminSupport = lazyWithReload(() => import('./pages/super-admin/SuperAdminSupport'))
+// The super admin's own frame and the pages rebuilt from the design canvas.
+const SuperAdminLayout = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminLayout'))
+const SuperAdminCustomers = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminCustomers'))
+const SuperAdminCustomer = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminCustomer'))
+const SuperAdminApprovals = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminApprovals'))
+const SuperAdminOverview = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminOverview'))
+const SuperAdminPlans = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminPlans'))
+const SuperAdminMessages = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminMessages'))
+const SuperAdminSettingsPage = lazyWithReload(() => import('./pages/super-admin/sa/SuperAdminSettingsPage'))
 const SupportTickets = lazyWithReload(() => import('./pages/support/SupportTickets'))
 const GuidelineVideos = lazyWithReload(() => import('./pages/support/GuidelineVideos'))
 
@@ -210,6 +210,30 @@ function AppRoutes() {
       <Route path="/account-deletion" element={<AccountDeletion />} />
       <Route path="/choose-plan" element={user ? <SubscriptionPlans /> : <Navigate to="/register" replace />} />
       <Route path="/subscription-checkout" element={user ? <SubscriptionCheckout /> : <Navigate to="/login" replace />} />
+      {/* The super admin has a frame of its own (sa/SuperAdminLayout), from the
+          design canvas. The older addresses still work: each sends the admin
+          to the page that took its job over. */}
+      <Route element={<ProtectedRoute><SuperAdminRoute><SuperAdminLayout /></SuperAdminRoute></ProtectedRoute>}>
+        <Route path="/super-admin" element={<SuperAdminOverview />} />
+        <Route path="/super-admin/approvals" element={<SuperAdminApprovals />} />
+        <Route path="/super-admin/customers" element={<SuperAdminCustomers />} />
+        <Route path="/super-admin/customers/:ownerId" element={<SuperAdminCustomer />} />
+        <Route path="/super-admin/plans" element={<SuperAdminPlans />} />
+        <Route path="/super-admin/messages" element={<SuperAdminMessages />} />
+        <Route path="/super-admin/sms" element={<SuperAdminSms />} />
+        <Route path="/super-admin/support" element={<SuperAdminSupport />} />
+        <Route path="/super-admin/reports" element={<SuperAdminReports />} />
+        <Route path="/super-admin/finance" element={<SuperAdminFinance />} />
+        <Route path="/super-admin/activity" element={<SuperAdminActivity />} />
+        <Route path="/super-admin/settings" element={<SuperAdminSettingsPage />} />
+        <Route path="/super-admin/owners" element={<Navigate to="/super-admin/customers" replace />} />
+        <Route path="/super-admin/manage-owners" element={<Navigate to="/super-admin/customers" replace />} />
+        <Route path="/super-admin/free-trial" element={<Navigate to="/super-admin/customers?view=trial" replace />} />
+        <Route path="/super-admin/active-customers" element={<Navigate to="/super-admin/customers?view=paying" replace />} />
+        <Route path="/super-admin/churned" element={<Navigate to="/super-admin/customers?view=churned" replace />} />
+        <Route path="/super-admin/payments" element={<Navigate to="/super-admin/approvals?status=all&type=plan" replace />} />
+        <Route path="/super-admin/notifications" element={<Navigate to="/super-admin/messages" replace />} />
+      </Route>
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         {/* The Dashboard is a permission like any other now, so somebody may not
             hold it - and meeting a refusal on every sign-in would read as a
@@ -223,20 +247,6 @@ function AppRoutes() {
               ? <Dashboard />
               : <Navigate to={firstAllowedPath(profile?.role, profile?.permissions)} replace />
         } />
-        <Route path="/super-admin" element={<SuperAdminRoute><SuperAdminDashboard /></SuperAdminRoute>} />
-        <Route path="/super-admin/owners" element={<SuperAdminRoute><SuperAdminOwners /></SuperAdminRoute>} />
-        <Route path="/super-admin/free-trial" element={<SuperAdminRoute><SuperAdminFreeTrial /></SuperAdminRoute>} />
-        <Route path="/super-admin/active-customers" element={<SuperAdminRoute><SuperAdminActiveCustomers /></SuperAdminRoute>} />
-        <Route path="/super-admin/churned" element={<SuperAdminRoute><SuperAdminChurned /></SuperAdminRoute>} />
-        <Route path="/super-admin/manage-owners" element={<SuperAdminRoute><SuperAdminManageOwners /></SuperAdminRoute>} />
-        <Route path="/super-admin/support" element={<SuperAdminRoute><SuperAdminSupport /></SuperAdminRoute>} />
-        <Route path="/super-admin/payments" element={<SuperAdminRoute><SuperAdminPayments /></SuperAdminRoute>} />
-        <Route path="/super-admin/finance" element={<SuperAdminRoute><SuperAdminFinance /></SuperAdminRoute>} />
-        <Route path="/super-admin/sms" element={<SuperAdminRoute><SuperAdminSms /></SuperAdminRoute>} />
-        <Route path="/super-admin/notifications" element={<SuperAdminRoute><SuperAdminNotifications /></SuperAdminRoute>} />
-        <Route path="/super-admin/reports" element={<SuperAdminRoute><SuperAdminReports /></SuperAdminRoute>} />
-        <Route path="/super-admin/settings" element={<SuperAdminRoute><SuperAdminSettings /></SuperAdminRoute>} />
-        <Route path="/super-admin/activity" element={<SuperAdminRoute><SuperAdminActivity /></SuperAdminRoute>} />
         <Route path="/balance" element={<Balance />} />
         <Route path="/balance/transfer" element={<Adjustments />} />
         <Route path="/balance/ledger" element={<AccountLedger />} />
