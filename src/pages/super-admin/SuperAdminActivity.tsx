@@ -5,7 +5,7 @@ import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import { PulseIcon as Activity, ShieldCheckIcon as ShieldCheck } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
-import PageHeader from '../../components/PageHeader'
+import { SAPageHeader as PageHeader } from './sa/ui'
 import { getAdminActivities } from '../../services/admin.services'
 
 interface ActivityRow {
@@ -67,7 +67,7 @@ export default function SuperAdminActivity() {
   }, [])
 
   return (
-    <div className="p-4 sm:p-6">
+    <div className="sa-page">
       <PageHeader title="Logs and Activity" subtitle="Audit trail for owner, payment, role and platform changes" />
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
