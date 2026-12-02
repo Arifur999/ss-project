@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
 import {
@@ -8,7 +9,7 @@ import {
   ArrowsClockwiseIcon as RefreshCcw,
 } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
-import PageHeader from '../../components/PageHeader'
+import { SAPageHeader as PageHeader } from './sa/ui'
 import StatCard from '../../components/StatCard'
 import { confirmAction } from '../../components/ConfirmDialog'
 import ChatThread from '../../components/ChatThread'
@@ -41,8 +42,12 @@ const stamp = (value: string) => {
 export default function SuperAdminSupport() {
   const [tickets, setTickets] = useState<SupportTicket[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'all' | SupportTicketStatus>('open')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  // A customer's profile links here with ?ticket=<id>: open that one, whatever
+  // its status, rather than the waiting list it may not be in.
+  const [params] = useSearchParams()
+  const linked = params.get('ticket')
+  const [filter, setFilter] = useState<'all' | SupportTicketStatus>(linked ? 'all' : 'open')
+  const [selectedId, setSelectedId] = useState<string | null>(linked)
   const [reply, setReply] = useState('')
   const [sending, setSending] = useState(false)
 
@@ -167,7 +172,7 @@ export default function SuperAdminSupport() {
   }
 
   return (
-    <div className="p-4 sm:p-6">
+    <div className="sa-page">
       <PageHeader
         title="Support"
         subtitle="Questions customers have sent from inside their workspace"
