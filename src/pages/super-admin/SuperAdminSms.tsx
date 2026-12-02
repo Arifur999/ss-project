@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { SACard, SACardHead, SAEmpty, SAHead, SAPage, SAPill, SARefresh, SATabs } from './sa/ui'
+import { announceApprovalsChanged } from './sa/useApprovalCount'
 import DayRangeFilter from '../../components/DayRangeFilter'
 import { countByDayRange, inDayRange, type DayRange } from '../../lib/dayRange'
 import { ShowMore } from '../../components/ShowMore'
 import { useShowMore } from '../../lib/useShowMore'
-import { CheckCircleIcon as CheckCircle2, ChatTextIcon as MessageSquareText, PackageIcon as Package, PencilSimpleIcon as Pencil, PlusIcon as Plus, ArrowsClockwiseIcon as RefreshCcw, TrashIcon as Trash2, WalletIcon as Wallet, XIcon as X } from '@phosphor-icons/react'
+import { CheckCircleIcon as CheckCircle2, PencilSimpleIcon as Pencil, PlusIcon as Plus, TrashIcon as Trash2, XIcon as X } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
-import PageHeader from '../../components/PageHeader'
 import TableScroller from '../../components/TableScroller'
-import StatCard from '../../components/StatCard'
 import { formatBDT } from './superAdminLive'
 import {
   adminCreateSmsPackage,
@@ -26,12 +27,6 @@ import {
   type SmsPurchase,
 } from '../../services/sms.services'
 import { NoValue } from '../../components/CellValue'
-
-const badgeClass: Record<string, string> = {
-  paid: 'badge-green',
-  pending: 'badge-orange',
-  rejected: 'badge-red',
-}
 
 type PackageForm = { id?: string; name: string; sms_count: string; price: string; active: boolean }
 const emptyForm: PackageForm = { name: '', sms_count: '', price: '', active: true }
@@ -76,7 +71,10 @@ function gatewayBalanceNote(state: { balance: number | null; raw: string } | nul
   return 'The gateway did not answer'
 }
 
+type SmsTab = 'packages' | 'purchases' | 'gateway' | 'codes'
+
 export default function SuperAdminSms() {
+  const [params, setParams] = useSearchParams()
   const [packages, setPackages] = useState<SmsPackage[]>([])
   const [purchases, setPurchases] = useState<SmsPurchase[]>([])
   const [purchasedOn, setPurchasedOn] = useState<DayRange>('all')
@@ -171,6 +169,7 @@ export default function SuperAdminSms() {
     setUpdatingId(id)
     try {
       await adminUpdateSmsPurchase(id, statusValue)
+      announceApprovalsChanged()
       toast.success(statusValue === 'paid' ? 'Approved - credits added to wallet' : 'Purchase rejected')
       await loadAll()
     } catch (error: any) {
@@ -184,118 +183,151 @@ export default function SuperAdminSms() {
   const soldCredits = purchases.filter(p => p.status === 'paid').reduce((s, p) => s + p.sms_count, 0)
   const revenue = purchases.filter(p => p.status === 'paid').reduce((s, p) => s + Number(p.amount), 0)
 
+  const tabParam = params.get('tab')
+  const tab: SmsTab = tabParam === 'purchases' || tabParam === 'gateway' || tabParam === 'codes' ? tabParam : 'packages'
+  function pickTab(next: SmsTab) {
+    const nextParams = new URLSearchParams(params)
+    if (next === 'packages') nextParams.delete('tab')
+    else nextParams.set('tab', next)
+    setParams(nextParams, { replace: true })
+  }
+  const lowBalance = gatewayBalanceLow(balance?.balance ?? null)
+
   return (
-    <div className="p-4 sm:p-6">
-      <PageHeader
-        title="SMS Management"
-        subtitle="Sell SMS credit packages and approve owner purchases"
-        actions={
-          <button className="btn-secondary" onClick={loadAll}>
-            <RefreshCcw size={16} /> Refresh
-          </button>
-        }
+    <SAPage>
+      <SAHead
+        title="SMS"
+        sub="Packages owners buy, their purchases, the gateway and sign-in codes"
+        actions={<SARefresh onClick={loadAll} busy={loading} />}
       />
 
-      <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Gateway balance (MRAM)"
-          value={balance?.balance != null ? formatBDT(balance.balance) : <NoValue />}
-          subtitle={gatewayBalanceNote(balance)}
-          icon={<Wallet size={20} />}
-          color={gatewayBalanceLow(balance?.balance ?? null) ? 'red' : 'blue'}
+      <div className="sa-grid-4">
+        <div className="sa-card" style={{ padding: 16, borderColor: lowBalance ? '#fecaca' : undefined }}>
+          <div className="flex items-center justify-between">
+            <span className="text-[12.5px] font-semibold text-[color:var(--sa-muted)]">Gateway balance</span>
+            {lowBalance && <SAPill tone="red" small>Low</SAPill>}
+          </div>
+          <div className={`mt-2.5 text-[26px] font-extrabold leading-none ${lowBalance ? 'text-[#b91c1c]' : 'text-[color:var(--sa-ink)]'}`}>
+            {balance?.balance != null ? formatBDT(balance.balance) : <NoValue />}
+          </div>
+          <p className="mt-2.5 text-[12.5px] text-[color:var(--sa-muted)]">{gatewayBalanceNote(balance)}</p>
+        </div>
+        <div className="sa-card" style={{ padding: 16 }}>
+          <div className="flex items-center justify-between">
+            <span className="text-[12.5px] font-semibold text-[color:var(--sa-muted)]">Waiting purchases</span>
+            {pendingCount > 0 && <SAPill tone="orange" small>Action</SAPill>}
+          </div>
+          <div className="mt-2.5 text-[26px] font-extrabold leading-none text-[color:var(--sa-ink)]">{pendingCount}</div>
+          <p className="mt-2.5 text-[12.5px] text-[color:var(--sa-muted)]">Owners paid by bKash, credits not added yet</p>
+          {pendingCount > 0 && <button type="button" className="sa-link mt-1.5 text-[#c2410c]" onClick={() => pickTab('purchases')}>Review</button>}
+        </div>
+        <div className="sa-card" style={{ padding: 16 }}>
+          <span className="text-[12.5px] font-semibold text-[color:var(--sa-muted)]">Credits sold</span>
+          <div className="mt-2.5 text-[26px] font-extrabold leading-none text-[color:var(--sa-ink)]">{soldCredits.toLocaleString('en-US')}</div>
+          <p className="mt-2.5 text-[12.5px] text-[color:var(--sa-muted)]">On approved purchases</p>
+        </div>
+        <div className="sa-card" style={{ padding: 16 }}>
+          <span className="text-[12.5px] font-semibold text-[color:var(--sa-muted)]">SMS revenue</span>
+          <div className="mt-2.5 text-[26px] font-extrabold leading-none text-[color:var(--sa-ink)]">{formatBDT(revenue)}</div>
+          <p className="mt-2.5 text-[12.5px] text-[color:var(--sa-muted)]">From approved packs</p>
+        </div>
+      </div>
+
+      <SATabs
+        label="SMS"
+        value={tab}
+        onChange={pickTab}
+        options={[
+          { value: 'packages', label: 'Packages' },
+          { value: 'purchases', label: 'Purchases', count: pendingCount },
+          { value: 'gateway', label: 'Gateway & delivery' },
+          { value: 'codes', label: 'Sign-in codes' },
+        ]}
+      />
+
+      {tab === 'packages' && (
+        <SACard>
+          <SACardHead
+            title="Packages owners can buy"
+            sub="Owners see the visible packages on their Buy SMS page"
+            actions={<button type="button" className="sa-btn-dark" onClick={openCreate}><Plus size={16} /> Add package</button>}
+          />
+          <div className="sa-table-wrap">
+            <table className="sa-table" style={{ minWidth: 760 }}>
+              <thead><tr><th>Package</th><th>Credits</th><th>Price</th><th>Status</th><th className="sa-right">Actions</th></tr></thead>
+              <tbody>
+                {packages.map(pkg => (
+                  <tr key={pkg.id} style={{ opacity: pkg.active ? 1 : 0.6 }}>
+                    <td className="font-bold">{pkg.name}</td>
+                    <td><b>{pkg.sms_count.toLocaleString('en-US')}</b><div className="text-[12px] text-[color:var(--sa-muted)]">SMS credits</div></td>
+                    <td>
+                      <b className="text-[#16a34a]">{formatBDT(Number(pkg.price))}</b>
+                      <div className="text-[12px] text-[color:var(--sa-muted)]">{pkg.sms_count > 0 ? `${formatBDT(Number(pkg.price) / pkg.sms_count)} per SMS` : ''}</div>
+                    </td>
+                    <td>{pkg.active ? <SAPill tone="green">Visible</SAPill> : <SAPill tone="gray">Hidden</SAPill>}</td>
+                    <td className="sa-right">
+                      <div className="inline-flex gap-1.5">
+                        <button type="button" className="sa-btn sa-btn-sm" onClick={() => openEdit(pkg)}><Pencil size={13} /> Edit</button>
+                        <button type="button" className="sa-btn sa-btn-sm" onClick={() => toggleActive(pkg)}>{pkg.active ? 'Hide' : 'Show'}</button>
+                        <button type="button" className="sa-btn-danger sa-btn-sm" onClick={() => removePackage(pkg)} aria-label={`Delete ${pkg.name}`}><Trash2 size={13} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!loading && packages.length === 0 && <tr><td colSpan={5}><SAEmpty>No packages yet. Add one to start selling SMS credits.</SAEmpty></td></tr>}
+                {loading && packages.length === 0 && <tr><td colSpan={5}><SAEmpty>Loading...</SAEmpty></td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </SACard>
+      )}
+
+      {tab === 'purchases' && (
+      <SACard>
+        <SACardHead
+          title="Purchases"
+          sub="Approve here or in Approvals - both add the credits the same way"
+          actions={<DayRangeFilter label="Date" value={purchasedOn} onChange={setPurchasedOn} counts={countByDayRange(purchases, purchase => purchase.created_at)} />}
         />
-        <StatCard title="Pending purchases" value={String(pendingCount)} icon={<RefreshCcw size={20} />} color="orange" />
-        <StatCard title="Credits sold" value={String(soldCredits)} icon={<MessageSquareText size={20} />} color="green" />
-        <StatCard title="SMS revenue" value={formatBDT(revenue)} icon={<Package size={20} />} color="green" />
-      </div>
-
-      {otpLog && <OtpSmsPanel log={otpLog} onChange={setOtpLog} />}
-
-      {/* Packages */}
-      <div className="card mb-6 p-0">
-        <div className="flex items-center justify-between border-b border-slate-100 p-4">
-          <h2 className="text-base font-bold text-slate-900">SMS Packages</h2>
-          <button className="btn-primary !px-3 !py-1.5 text-sm" onClick={openCreate}>
-            <Plus size={16} /> Add Package
-          </button>
-        </div>
-        <div className="p-4">
-          {loading ? (
-            <div className="py-8 text-center text-sm text-slate-400">Loading...</div>
-          ) : packages.length === 0 ? (
-            <div className="py-8 text-center text-sm text-slate-400">No packages yet. Add one to start selling SMS credits.</div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {packages.map(pkg => (
-                <div key={pkg.id} className={`flex flex-col rounded-xl border p-4 ${pkg.active ? 'border-slate-200' : 'border-slate-200 bg-white opacity-70'}`}>
-                  <div className="flex items-start justify-between">
-                    <span className="text-xs font-black uppercase tracking-wide text-slate-400">{pkg.name}</span>
-                    <span className={pkg.active ? 'badge-green' : 'badge-red'}>{pkg.active ? 'Active' : 'Off'}</span>
-                  </div>
-                  <span className="mt-2 text-2xl font-black text-slate-900">{pkg.sms_count.toLocaleString('en-US')}</span>
-                  <span className="text-xs font-semibold text-slate-500">SMS credits</span>
-                  <span className="mt-2 text-lg font-bold text-brand-green">{formatBDT(Number(pkg.price))}</span>
-                  <div className="mt-3 flex items-center gap-2">
-                    <button className="btn-secondary flex-1 justify-center !px-2 !py-1 text-xs" onClick={() => openEdit(pkg)}>
-                      <Pencil size={13} /> Edit
-                    </button>
-                    <button className="btn-secondary !px-2 !py-1 text-xs" onClick={() => toggleActive(pkg)} title={pkg.active ? 'Deactivate' : 'Activate'}>
-                      {pkg.active ? 'Hide' : 'Show'}
-                    </button>
-                    <button className="btn-secondary !px-2 !py-1 text-xs text-brand-red" onClick={() => removePackage(pkg)} title="Delete">
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Purchases */}
-      <div className="card overflow-hidden p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
-          <h2 className="text-base font-bold text-slate-900">SMS Purchases</h2>
-          <DayRangeFilter label="Date" value={purchasedOn} onChange={setPurchasedOn} counts={countByDayRange(purchases, purchase => purchase.created_at)} />
-        </div>
-        <TableScroller className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-sm">
-            <thead className="table-header">
+        <div className="sa-table-wrap">
+          <table className="sa-table" style={{ minWidth: 1000 }}>
+            <thead>
               <tr>
-                <th className="px-4 py-3 text-left">Invoice</th>
-                <th className="px-4 py-3 text-left">Owner</th>
-                <th className="px-4 py-3 text-left">Package</th>
-                <th className="px-4 py-3 text-right">Credits</th>
-                <th className="px-4 py-3 text-left">Sender bKash No.</th>
-                <th className="px-4 py-3 text-left">TrxID</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-right">Amount</th>
-                <th className="px-4 py-3 text-right">Action</th>
+                <th>Invoice</th>
+                <th>Owner</th>
+                <th>Package</th>
+                <th className="sa-right">Credits</th>
+                <th>bKash sender</th>
+                <th>TrxID</th>
+                <th>Status</th>
+                <th className="sa-right">Amount</th>
+                <th className="sa-right">Action</th>
               </tr>
             </thead>
             <tbody>
               {loading && (
-                <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-400">Loading purchases...</td></tr>
+                <tr><td colSpan={9}><SAEmpty>Loading purchases...</SAEmpty></td></tr>
               )}
               {!loading && shownPurchases.length === 0 && (
-                <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-400">{purchases.length === 0 ? 'No SMS purchases yet' : 'No purchases in this period'}</td></tr>
+                <tr><td colSpan={9}><SAEmpty>{purchases.length === 0 ? 'No SMS purchases yet' : 'No purchases in this period'}</SAEmpty></td></tr>
               )}
               {!loading && morePurchases.visible.map(p => (
-                <tr key={p.id} className="table-row">
-                  <td className="px-4 py-3 font-medium text-slate-800">{p.invoice_no || p.id}</td>
-                  <td className="px-4 py-3 text-slate-600">{p.owner_name || p.owner_email || <NoValue />}</td>
-                  <td className="px-4 py-3 text-slate-600">{p.package_name || <NoValue />}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{p.sms_count.toLocaleString('en-US')}</td>
-                  <td className="px-4 py-3 text-slate-600">{p.sender_number || <NoValue />}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.trx_id || <NoValue />}</td>
-                  <td className="px-4 py-3"><span className={badgeClass[p.status] || 'badge-orange'}>{p.status}</span></td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatBDT(Number(p.amount))}</td>
-                  <td className="px-4 py-3 text-right">
+                <tr key={p.id}>
+                  <td className="font-semibold">{p.invoice_no || p.id}</td>
+                  <td>
+                    {p.owner_id ? <Link to={`/super-admin/customers/${p.owner_id}`} className="hover:underline">{p.owner_name || p.owner_email || '-'}</Link> : (p.owner_name || p.owner_email || <NoValue />)}
+                  </td>
+                  <td>{p.package_name || <NoValue />}</td>
+                  <td className="sa-right tabular-nums">{p.sms_count.toLocaleString('en-US')}</td>
+                  <td>{p.sender_number || <NoValue />}</td>
+                  <td className="font-mono text-[12.5px] font-bold">{p.trx_id || <NoValue />}</td>
+                  <td>{p.status === 'paid' ? <SAPill tone="green">Approved</SAPill> : p.status === 'pending' ? <SAPill tone="amber">Waiting</SAPill> : <SAPill tone="red">Rejected</SAPill>}</td>
+                  <td className="sa-right font-bold tabular-nums">{formatBDT(Number(p.amount))}</td>
+                  <td className="sa-right">
                     {p.status === 'pending' ? (
-                      <div className="flex justify-end gap-2">
-                        <button className="btn-secondary !px-2 !py-1 text-xs" disabled={updatingId === p.id} onClick={() => markPurchase(p.id, 'rejected')}>Reject</button>
-                        <button className="btn-primary !px-2 !py-1 text-xs" disabled={updatingId === p.id} onClick={() => markPurchase(p.id, 'paid')}>Approve</button>
+                      <div className="inline-flex justify-end gap-1.5">
+                        <button type="button" className="sa-btn-danger sa-btn-sm" disabled={updatingId === p.id} onClick={() => markPurchase(p.id, 'rejected')}>Reject</button>
+                        <button type="button" className="sa-btn-dark sa-btn-sm" disabled={updatingId === p.id} onClick={() => markPurchase(p.id, 'paid')}>Approve</button>
                       </div>
                     ) : (
                       <NoValue />
@@ -306,8 +338,28 @@ export default function SuperAdminSms() {
               {!loading && <ShowMore colSpan={9} remaining={morePurchases.remaining} step={morePurchases.step} onClick={morePurchases.showMore} />}
             </tbody>
           </table>
-        </TableScroller>
-      </div>
+        </div>
+      </SACard>
+      )}
+
+      {tab === 'gateway' && (
+        <SACard>
+          <SACardHead title="Gateway (MRAM)" sub="Every SMS the platform sends is paid from this balance: sign-in codes and the messages shops send their customers" />
+          <div className="grid grid-cols-1 gap-4 border-t px-5 py-5 sm:grid-cols-2" style={{ borderColor: '#f0f0f4' }}>
+            <div className="rounded-[14px] bg-[#f8f8fa] p-4">
+              <p className="text-[12.5px] font-semibold text-[color:var(--sa-muted)]">Balance</p>
+              <p className={`mt-1 text-[28px] font-extrabold ${lowBalance ? 'text-[#b91c1c]' : 'text-[color:var(--sa-ink)]'}`}>{balance?.balance != null ? formatBDT(balance.balance) : '-'}</p>
+              <p className="mt-1 text-[12.5px] text-[color:var(--sa-muted)]">{gatewayBalanceNote(balance)}</p>
+            </div>
+            <div className="text-[13.5px] leading-relaxed text-[color:var(--sa-ink-2)]">
+              <p>Top up at <b>msg.mram.com.bd</b>. When the balance runs out, sign-in codes go to the owner's email instead, so nobody is locked out, but shops cannot send SMS to their customers until it is topped up.</p>
+              {otpLog && <button type="button" className="sa-link mt-3 text-[color:var(--sa-ink)]" onClick={() => pickTab('codes')}>See the sign-in code delivery log</button>}
+            </div>
+          </div>
+        </SACard>
+      )}
+
+      {tab === 'codes' && (otpLog ? <OtpSmsPanel log={otpLog} onChange={setOtpLog} /> : <SACard pad><SAEmpty>Loading the sign-in code log...</SAEmpty></SACard>)}
 
       {/* Package add / edit modal */}
       {formOpen && (
@@ -346,7 +398,7 @@ export default function SuperAdminSms() {
           </div>
         </div>
       )}
-    </div>
+    </SAPage>
   )
 }
 
