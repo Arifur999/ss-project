@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowsClockwiseIcon as RefreshCw, CreditCardIcon as CreditCard, DownloadSimpleIcon as Download, HourglassIcon as Hourglass, SparkleIcon as Sparkles, TrendUpIcon as TrendingUp, UsersIcon as Users, WarningIcon as Warning } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
-import PageHeader from '../../components/PageHeader'
+import { SAPageHeader as PageHeader } from './sa/ui'
 import StatCard from '../../components/StatCard'
 import { formatBDT } from './superAdminLive'
 import { getSuperAdminReports } from '../../services/admin.services'
@@ -193,7 +193,7 @@ export default function SuperAdminReports() {
   const conversion = report.total_owners > 0 ? (paying / report.total_owners) * 100 : 0
 
   return (
-    <div className="p-4 sm:p-6">
+    <div className="sa-page">
       <PageHeader
         title="Reports"
         subtitle="This business: what the software earns, and who is paying for it"
