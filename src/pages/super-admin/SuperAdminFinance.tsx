@@ -4,7 +4,7 @@ import { useShowMore } from '../../lib/useShowMore'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { MoneyIcon as Banknote, ChatTextIcon as MessageSquareText, PencilSimpleIcon as Pencil, PlusIcon as Plus, ReceiptIcon as Receipt, FloppyDiskIcon as Save, TrashIcon as Trash2, TrendUpIcon as TrendingUp, WalletIcon as Wallet } from '@phosphor-icons/react'
 import toast from 'react-hot-toast'
-import PageHeader from '../../components/PageHeader'
+import { SAPageHeader as PageHeader } from './sa/ui'
 import StatCard from '../../components/StatCard'
 import Modal from '../../components/Modal'
 import PeriodFilter from '../../components/PeriodFilter'
@@ -219,7 +219,7 @@ export default function SuperAdminFinance() {
   }, [summary.monthly])
 
   return (
-    <div className="p-4 sm:p-6 print:p-0">
+    <div className="sa-page print:p-0">
       <PageHeader
         title="Finance"
         subtitle="What this software earns, what it costs to run, and what is left"
