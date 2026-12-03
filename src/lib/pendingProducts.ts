@@ -238,3 +238,20 @@ export function pendingTotals(lines: PendingLine[]) {
 export function pendingSuppliers(lines: PendingLine[]): string[] {
   return [...new Set(lines.map(line => line.supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 }
+
+/**
+ * How many of each product are ordered and not yet in: the "Upcoming" figure
+ * beside a product's stock on the New Purchase picker.
+ *
+ * Built from pendingLines so it is the same number the Pending Products page
+ * lists - stock alone said 0 for goods already on two open orders, and the
+ * owner ordered them a third time.
+ */
+export function upcomingByProduct(purchases: PurchaseLike[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const line of pendingLines(purchases)) {
+    if (!line.productId) continue
+    out[line.productId] = (out[line.productId] || 0) + line.pending
+  }
+  return out
+}

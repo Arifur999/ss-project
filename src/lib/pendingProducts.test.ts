@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  LATE_DAYS, ageInDays, filterPending, groupBySupplier, pendingLines, pendingSuppliers, pendingTotals, unitCost,
+  LATE_DAYS, ageInDays, filterPending, groupBySupplier, pendingLines, pendingSuppliers, pendingTotals, unitCost, upcomingByProduct,
 } from './pendingProducts'
 
 const TODAY = new Date('2026-11-25T09:00:00')
@@ -201,5 +201,25 @@ describe('pendingSuppliers', () => {
       order({ id: 'po-3', supplier_name: 'Zed' }),
     ], TODAY)
     expect(pendingSuppliers(lines)).toEqual(['Able', 'Zed'])
+  })
+})
+
+describe('upcomingByProduct', () => {
+  it('adds what is still to come across every open order', () => {
+    const upcoming = upcomingByProduct([
+      order({ id: 'po-1', purchase_items: [item({ qty: 2, received_qty: 0 })] }),
+      order({ id: 'po-2', purchase_items: [item({ id: 'it-2', qty: 5, received_qty: 3 })] }),
+    ])
+    expect(upcoming).toEqual({ 'pr-1': 4 })
+  })
+
+  it('leaves out received, cancelled and deleted orders', () => {
+    const upcoming = upcomingByProduct([
+      order({ id: 'po-1', purchase_items: [item({ qty: 2, received_qty: 2 })] }),
+      order({ id: 'po-2', shipping_status: 'cancelled' }),
+      order({ id: 'po-3', deleted_at: '2026-11-21' }),
+      order({ id: 'po-4', purchase_items: [item({ id: 'it-4', product_id: null })] }),
+    ])
+    expect(upcoming).toEqual({})
   })
 })
