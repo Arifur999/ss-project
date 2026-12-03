@@ -1068,6 +1068,8 @@
   "nav_pendingProducts": "বাকি পণ্য",
   "nav_receiveLedger": "গ্রহণ লেজার",
   "nav_newPurchase": "নতুন ক্রয়",
+  "po_upcoming": "আসছে",
+  "po_upcomingHint": "সাপ্লায়ারকে অর্ডার দেওয়া, এখনো রিসিভ হয়নি",
   "pending_title": "বাকি পণ্য",
   "pending_subtitle": "কোন কোম্পানির কাছে কী পণ্য আসা বাকি। পণ্য এলে গ্রহণ চাপুন।",
   "pending_search": "SI নং, সাপ্লায়ার বা পণ্যের নাম...",

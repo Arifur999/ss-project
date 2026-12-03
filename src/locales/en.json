@@ -1068,6 +1068,8 @@
   "nav_pendingProducts": "Pending Products",
   "nav_receiveLedger": "Receive Ledger",
   "nav_newPurchase": "New Purchase",
+  "po_upcoming": "Upcoming",
+  "po_upcomingHint": "Ordered from a supplier, not received yet",
   "pending_title": "Pending Products",
   "pending_subtitle": "What is still to come in, company by company. Press Receive when products arrive.",
   "pending_search": "SI no, supplier or product name...",
