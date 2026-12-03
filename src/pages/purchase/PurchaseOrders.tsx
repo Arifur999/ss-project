@@ -18,6 +18,7 @@ import { addRecycleItem } from '../../lib/recycleBin'
 import { createPurchase as createPurchaseRequest, deletePurchaseReceive, receiveAllPurchaseItems, receivePurchaseItem, updatePurchaseReceive } from '../../services/purchase.services'
 import { createOpeningStockBatch, createReceiveStockBatch } from '../../lib/fifoInventory'
 import { NoValue } from '../../components/CellValue'
+import { upcomingByProduct } from '../../lib/pendingProducts'
 
 type OrderStatus = 'pending' | 'partial' | 'received'
 
@@ -112,6 +113,7 @@ export default function PlaceOrder() {
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [products, setProducts] = useState<any[]>([])
   const [accounts, setAccounts] = useState<any[]>([])
+  const [upcomingByProductId, setUpcomingByProductId] = useState<Record<string, number>>({})
   const [inventoryByProduct, setInventoryByProduct] = useState<Record<string, number>>({})
   const [supplierBalanceById, setSupplierBalanceById] = useState<Record<string, number>>({})
   const [productSearch, setProductSearch] = useState('')
@@ -323,7 +325,7 @@ export default function PlaceOrder() {
       supabase.from('products').select('id, product_code, name, cost_price, selling_price, image_url, discount, dp_discount').eq('is_active', true),
       supabase.from('accounts').select('*').eq('is_active', true).order('sort_order'),
       supabase.from('inventory').select('product_id, available_qty'),
-      supabase.from('purchases').select('supplier_id, paid_amount, purchase_items(*, purchase_receives(received_qty))'),
+      supabase.from('purchases').select('id, supplier_id, paid_amount, shipping_status, purchase_items(*, purchase_receives(received_qty))'),
       supabase.from('supplier_payments').select('supplier_id, amount'),
     ])
     const pickerProducts = productsForPicker(proRes.data)
@@ -341,6 +343,8 @@ export default function PlaceOrder() {
     setInventoryByProduct(stockMap)
 
     const allPurchases = balancePoRes.data || []
+    // Same count as the Pending Products page: ordered, not yet received.
+    setUpcomingByProductId(upcomingByProduct(allPurchases))
     const payments = payRes.data || []
     const balanceMap: Record<string, number> = {}
     ;(supRes.data || []).forEach((sup: any) => {
@@ -894,6 +898,7 @@ export default function PlaceOrder() {
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
             {filteredProducts.map(product => {
               const stock = inventoryByProduct[product.id] || 0
+              const upcoming = upcomingByProductId[product.id] || 0
               return (
                 <div key={product.id} className="flex items-center gap-3 rounded-lg border border-slate-100 bg-white p-3 shadow-sm">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white">
@@ -911,6 +916,11 @@ export default function PlaceOrder() {
                     <p className="mt-0.5 font-mono text-xs text-slate-500">{product.product_code}</p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
                       <span className="text-brand-green">৳</span> Stock: <span className={stock > 0 ? 'text-navy-800' : 'text-brand-red'}>{stock}</span>
+                      {upcoming > 0 && (
+                        <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-amber-700" title={t('po_upcomingHint')}>
+                          {t('po_upcoming')}: <b>{upcoming}</b>
+                        </span>
+                      )}
                     </p>
                   </div>
                   <button onClick={() => addProductToOrder(product)} className="btn-primary px-3 py-1.5 text-xs">
